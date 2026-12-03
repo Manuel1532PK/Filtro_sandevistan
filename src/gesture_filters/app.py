@@ -9,6 +9,8 @@ import cv2
 
 from gesture_filters.camera import BACKENDS, open_capture, read_mirrored
 
+from gesture_filters.tracking import DEFAULT_MODEL, HandTracker, draw_landmarks
+
 WINDOW = "Filtro Sandevistan"
 
 
@@ -19,6 +21,8 @@ def main() -> int:
     parser.add_argument("--video", type=Path, help="Usar un video local como entrada.")
     parser.add_argument("--seconds", type=float, help="Detener la sesión después de este tiempo.")
     parser.add_argument("--headless", action="store_true", help="Ejecutar sin ventana.")
+    parser.add_argument("--model", type=Path, default=DEFAULT_MODEL)
+    parser.add_argument("--debug", action="store_true")
     args = parser.parse_args()
     if args.camera < 0:
         parser.error("--camera debe ser no negativo.")
@@ -29,12 +33,15 @@ def main() -> int:
     count = 0
     window_open = False
     try:
-        with open_capture(source, args.backend) as capture:
+        with open_capture(source, args.backend) as capture, HandTracker(args.model) as tracker:
             start = monotonic()
             if not args.headless:
                 cv2.namedWindow(WINDOW)
                 window_open = True
             while (frame := read_mirrored(capture, source)) is not None:
+                hands = tracker.detect(frame, monotonic())
+                if args.debug and not args.headless:
+                    draw_landmarks(frame, hands)
                 frame_size = frame.shape[:2]
                 count += 1
                 elapsed = monotonic() - start

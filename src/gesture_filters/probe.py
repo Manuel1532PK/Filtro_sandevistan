@@ -9,22 +9,10 @@ import cv2
 import mediapipe as mp
 import numpy as np
 
+from gesture_filters.tracking import create_detector, to_mp_image
+
 WINDOW = "Filtro Sandevistan - Viabilidad (Esc para salir)"
 BACKENDS = {"dshow": cv2.CAP_DSHOW, "msmf": cv2.CAP_MSMF}
-
-
-def create_detector(model_path: Path, mode: mp.tasks.vision.RunningMode):
-    return mp.tasks.vision.HandLandmarker.create_from_options(
-        mp.tasks.vision.HandLandmarkerOptions(
-            base_options=mp.tasks.BaseOptions(model_asset_buffer=model_path.read_bytes()),
-            running_mode=mode,
-            num_hands=2,
-        )
-    )
-
-
-def to_mp_image(frame: np.ndarray) -> mp.Image:
-    return mp.Image(image_format=mp.ImageFormat.SRGB, data=cv2.cvtColor(frame, cv2.COLOR_BGR2RGB))
 
 
 def probe_image(model_path: Path, image_path: Path) -> None:
