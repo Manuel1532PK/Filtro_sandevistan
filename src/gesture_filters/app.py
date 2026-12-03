@@ -1,9 +1,11 @@
 """Captura y procesa video local con Filtro Sandevistan."""
 
 import argparse
+from contextlib import nullcontext
+import csv
 from math import isfinite
 from pathlib import Path
-from time import monotonic
+from time import perf_counter
 
 import cv2
 
@@ -11,104 +13,185 @@ from gesture_filters.camera import BACKENDS, open_capture, read_mirrored
 from gesture_filters.compositor import compose
 from gesture_filters.config import GestureConfig
 from gesture_filters.effects.engine import EffectEngine
+from gesture_filters.effects.registry import EFFECTS
+from gesture_filters.effects.sandevistan import TrailConfig
 from gesture_filters.gestures import recognize_rectangle
 from gesture_filters.metrics import FrameMetrics
 from gesture_filters.roi import ROIController
 from gesture_filters.tracking import DEFAULT_MODEL, HandTracker, draw_landmarks
 
 WINDOW = "Filtro Sandevistan"
+LOG_FIELDS = ("t_ms", "estado", "manos", "x0", "y0", "x1", "y1")
 
 
-def main() -> int:
+def parse_args(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--camera", type=int, default=0)
     parser.add_argument("--backend", choices=BACKENDS, default="dshow")
     parser.add_argument("--video", type=Path, help="Usar un video local como entrada.")
-    parser.add_argument("--seconds", type=float, help="Detener la sesión después de este tiempo.")
+    parser.add_argument("--seconds", type=float, help="Límite de tiempo de la sesión.")
     parser.add_argument("--headless", action="store_true", help="Ejecutar sin ventana.")
+    parser.add_argument("--viewer-only", action="store_true", help="Mostrar solo la captura y los FPS.")
     parser.add_argument("--model", type=Path, default=DEFAULT_MODEL)
-    parser.add_argument("--debug", action="store_true")
+    parser.add_argument("--tracking-size", type=int, default=0, help="Lado mayor para detección, 0 usa la imagen completa.")
+    parser.add_argument("--debug", action="store_true", help="Mostrar puntos y contorno al iniciar.")
     parser.add_argument("--profile", action="store_true", help="Mostrar tiempos por etapa al terminar.")
-    args = parser.parse_args()
+    parser.add_argument("--gesture-log", type=Path, help="Crear un CSV de tiempos y coordenadas, sin imágenes.")
+    parser.add_argument("--effect", choices=EFFECTS, default="sandevistan")
+    parser.add_argument("--intensity", type=float, default=1.0, help="Mezcla del efecto entre 0 y 1.")
+    parser.add_argument("--feather", type=int, default=8, help="Ancho en píxeles del borde suave interior.")
+    parser.add_argument("--rgb-shift", type=int, default=3, help="Desplazamiento cromático entre 0 y 12 px.")
+    parser.add_argument("--tint", type=float, default=1.0, help="Intensidad del tinte cian/verde entre 0 y 2.")
+    parser.add_argument("--activation-ms", type=float, default=350)
+    parser.add_argument("--loss-ms", type=float, default=250)
+    parser.add_argument("--smoothing", type=float, default=0.35)
+    parser.add_argument("--min-roi", type=int, default=80, help="Lado mínimo de la región a 640x480.")
+    args = parser.parse_args(argv)
     if args.camera < 0:
         parser.error("--camera debe ser no negativo.")
     if args.seconds is not None and (not isfinite(args.seconds) or args.seconds <= 0):
         parser.error("--seconds debe ser positivo y finito.")
+    if args.tracking_size != 0 and args.tracking_size < 128:
+        parser.error("--tracking-size debe ser 0 o un valor de al menos 128.")
+    if not 0 <= args.intensity <= 1 or not 0 <= args.tint <= 2:
+        parser.error("--intensity debe estar entre 0 y 1 y --tint entre 0 y 2.")
+    if not 0 <= args.rgb_shift <= 12 or args.feather < 0:
+        parser.error("--rgb-shift debe estar entre 0 y 12 y --feather debe ser no negativo.")
+    if not 0 <= args.activation_ms < float("inf") or not 0 <= args.loss_ms < float("inf"):
+        parser.error("Los tiempos del gesto deben ser no negativos y finitos.")
+    if not 0 < args.smoothing <= 1 or args.min_roi < 1:
+        parser.error("--smoothing debe ser mayor que 0 y como máximo 1 y --min-roi debe ser positivo.")
+    return parser, args
 
-    source = args.camera if args.video is None else args.video
-    config = GestureConfig()
+
+def video_timestamp(capture, previous: float, fps: float) -> float:
+    position = capture.get(cv2.CAP_PROP_POS_MSEC) / 1000.0
+    if isfinite(position) and position > previous:
+        return position
+    return max(0.0, previous + 1.0 / fps)
+
+
+def debug_image(frame, hands, roi):
+    display = frame.copy()
+    draw_landmarks(display, hands)
+    if roi is not None:
+        cv2.rectangle(display, (roi.x0, roi.y0), (roi.x1 - 1, roi.y1 - 1), (0, 225, 255), 1)
+    return display
+
+
+def run_session(args, capture, source, tracker, log_file) -> None:
+    config = GestureConfig(
+        min_size_at_480p=args.min_roi,
+        activation_seconds=args.activation_ms / 1000,
+        loss_seconds=args.loss_ms / 1000,
+        smoothing=args.smoothing,
+    )
     controller = ROIController(config)
-    engine = EffectEngine("sandevistan")
+    trails = TrailConfig(rgb_shift=args.rgb_shift, tint_strength=args.tint)
+    engine = EffectEngine(args.effect, trails)
     metrics = FrameMetrics()
-    window_open = False
+    source_fps = capture.get(cv2.CAP_PROP_FPS)
+    if not isfinite(source_fps) or source_fps <= 0:
+        source_fps = 30.0
+
+    log = None if log_file is None else csv.writer(log_file)
+    if log is not None:
+        log.writerow(LOG_FIELDS)
+
+    intensity, debug = args.intensity, args.debug
     last_shape = None
+    first_timestamp = None
     last_timestamp = -1.0
     last_title = 0.0
+    start = perf_counter()
+    while True:
+        before_capture = perf_counter()
+        frame = read_mirrored(capture, source)
+        if frame is None:
+            break
+        captured = perf_counter()
+        timestamp = captured if args.video is None else video_timestamp(capture, last_timestamp, source_fps)
+        if first_timestamp is None:
+            first_timestamp = timestamp
+        last_timestamp = timestamp
 
+        hands = [] if tracker is None else tracker.detect(frame, timestamp)
+        detected = perf_counter()
+        if frame.shape != last_shape:
+            controller.reset()
+            last_shape = frame.shape
+        candidate = recognize_rectangle(hands, frame.shape, config)
+        roi = controller.update(candidate, timestamp, frame.shape)
+        recognized = perf_counter()
+        crop = engine.patch(frame, roi, timestamp)
+        effected = perf_counter()
+        display = compose(frame, roi, crop, intensity=intensity, feather=args.feather)
+        composed = perf_counter()
+
+        metrics.record(
+            (before_capture, captured, detected, recognized, effected, composed),
+            active=roi is not None, two_hands=len(hands) == 2,
+        )
+        if log is not None:
+            bounds = roi.bounds if roi is not None else ("", "", "", "")
+            log.writerow((f"{(timestamp - first_timestamp) * 1000:.1f}", controller.state.value, len(hands), *bounds))
+        if not args.headless:
+            cv2.imshow(WINDOW, debug_image(display, hands, roi) if debug else display)
+            wait = 1
+            if args.video is not None:
+                wait = max(1, round(1000 / source_fps - 1000 * (perf_counter() - before_capture)))
+            key = cv2.waitKey(wait) & 0xFF
+            if key == 27 or cv2.getWindowProperty(WINDOW, cv2.WND_PROP_VISIBLE) < 1:
+                break
+            if not args.viewer_only:
+                if key == ord("1"):
+                    engine.select("sandevistan")
+                elif key == ord("2"):
+                    engine.select("gris")
+                elif key in (ord("+"), ord("=")):
+                    intensity = round(min(1.0, intensity + 0.1), 2)
+                elif key in (ord("-"), ord("_")):
+                    intensity = round(max(0.0, intensity - 0.1), 2)
+                elif key in (ord("d"), ord("D")):
+                    debug = not debug
+            if composed - last_title >= 0.25:
+                fps = metrics.frames / (composed - start)
+                status = f"{WINDOW} | {fps:.1f} FPS"
+                if not args.viewer_only:
+                    status += f" | {engine.name} {intensity:.0%} | {controller.state.value}"
+                cv2.setWindowTitle(WINDOW, status)
+                last_title = composed
+        if args.seconds is not None and perf_counter() - start >= args.seconds:
+            break
+
+    if metrics.frames == 0:
+        raise RuntimeError("La fuente de video no entregó imágenes.")
+    elapsed = perf_counter() - start
+    height, width = last_shape[:2]
+    print(f"{width}x{height}, {metrics.frames} frames en {elapsed:.2f} s, {metrics.frames / elapsed:.2f} FPS.")
+    if not args.viewer_only:
+        print(f"Dos manos en {metrics.two_hands} frames. Región activa en {metrics.active}.")
+    if args.profile:
+        print(*metrics.details(), sep="\n")
+
+
+def main(argv=None) -> int:
+    parser, args = parse_args(argv)
+    source = args.camera if args.video is None else args.video
+    tracker = nullcontext() if args.viewer_only else HandTracker(args.model, args.tracking_size)
+    window_open = False
     try:
-        with open_capture(source, args.backend) as capture, HandTracker(args.model) as tracker:
-            source_fps = capture.get(cv2.CAP_PROP_FPS)
-            if not isfinite(source_fps) or source_fps <= 0:
-                source_fps = 30.0
+        with open_capture(source, args.backend) as capture, tracker as hands:
             if not args.headless:
                 cv2.namedWindow(WINDOW)
                 window_open = True
-            start = monotonic()
-
-            while True:
-                before_capture = monotonic()
-                frame = read_mirrored(capture, source)
-                if frame is None:
-                    break
-                captured = monotonic()
-                timestamp = captured
-                if args.video is not None:
-                    timestamp = capture.get(cv2.CAP_PROP_POS_MSEC) / 1000.0
-                    if not isfinite(timestamp) or timestamp <= last_timestamp:
-                        timestamp = last_timestamp + 1.0 / source_fps
-                last_timestamp = timestamp
-
-                hands = tracker.detect(frame, timestamp)
-                detected = monotonic()
-                if frame.shape != last_shape:
-                    controller.reset()
-                    last_shape = frame.shape
-                candidate = recognize_rectangle(hands, frame.shape, config)
-                roi = controller.update(candidate, timestamp, frame.shape)
-                recognized = monotonic()
-                crop = engine.patch(frame, roi, timestamp)
-                effected = monotonic()
-                display = compose(frame, roi, crop)
-                composed = monotonic()
-
-                metrics.record(
-                    (before_capture, captured, detected, recognized, effected, composed),
-                    active=roi is not None, two_hands=len(hands) == 2,
-                )
-                if not args.headless:
-                    if args.debug:
-                        display = display.copy()
-                        draw_landmarks(display, hands)
-                        if roi is not None:
-                            cv2.rectangle(display, (roi.x0, roi.y0), (roi.x1 - 1, roi.y1 - 1), (0, 225, 255), 1)
-                    cv2.imshow(WINDOW, display)
-                    wait = max(1, round(1000 / source_fps - 1000 * (monotonic() - before_capture))) if args.video else 1
-                    if cv2.waitKey(wait) & 0xFF == 27 or cv2.getWindowProperty(WINDOW, cv2.WND_PROP_VISIBLE) < 1:
-                        break
-                    if composed - last_title >= 0.25:
-                        cv2.setWindowTitle(WINDOW, f"{WINDOW} | {metrics.frames / (composed - start):.1f} FPS")
-                        last_title = composed
-                if args.seconds is not None and monotonic() - start >= args.seconds:
-                    break
-
-        if metrics.frames == 0:
-            raise RuntimeError("La fuente de video no entregó imágenes.")
-        height, width = last_shape[:2]
-        elapsed = monotonic() - start
-        print(f"{width}x{height}, {metrics.frames} frames en {elapsed:.2f} s, {metrics.frames / elapsed:.2f} FPS.")
-        print(f"Dos manos en {metrics.two_hands} frames. Región activa en {metrics.active}.")
-        if args.profile:
-            print(*metrics.details(), sep="\n")
+                if not args.viewer_only:
+                    print("1 Sandevistan | 2 Gris | +/- Intensidad | D Depuración | Esc Salir")
+            log = nullcontext() if args.gesture_log is None else args.gesture_log.open(
+                "x", encoding="utf-8", newline=""
+            )
+            with log as log_file:
+                run_session(args, capture, source, hands, log_file)
     except (OSError, RuntimeError, ValueError, cv2.error) as exc:
         parser.exit(1, f"Error de ejecución: {exc}\n")
     except KeyboardInterrupt:

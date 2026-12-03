@@ -1,10 +1,10 @@
 # Filtro Sandevistan
 
-Proyecto de escritorio para aplicar un efecto visual temporal dentro de un rectángulo delimitado con las manos. La fase 0 prepara el entorno y comprueba que OpenCV pueda capturar la cámara y MediaPipe pueda detectar dos manos. El [plan](plan.md) describe las fases de gestos y filtros.
+Aplicación local de escritorio. Forma un rectángulo con las puntas de los índices para aplicar estelas temporales o escala de grises dentro de la región. En modo normal se conservan los píxeles de fuera del rectángulo.
 
 ## Instalación en Windows x64
 
-Desde la raíz del repositorio, con Python 3.11 instalado:
+Si ya tienes el entorno `.venv` en esta carpeta, puedes ir a **Ejecutar**. Para una instalación nueva, usa Python 3.11 desde la raíz del repositorio:
 
 ```powershell
 py -3.11 -m venv .venv
@@ -14,27 +14,48 @@ Invoke-WebRequest -Uri 'https://storage.googleapis.com/mediapipe-models/hand_lan
 Get-FileHash -LiteralPath 'assets/hand_landmarker.task'
 ```
 
-Si tu instalación no incluye el lanzador `py`, crea el entorno con la ruta completa de `python.exe` de Python 3.11 y los mismos argumentos `-m venv .venv`.
+Si tu instalación carece de `py`, usa la ruta completa de Python 3.11 con `-m venv .venv`. Comprueba el hash del modelo en [assets/README.md](assets/README.md).
 
-Comprueba que el hash del modelo coincida con el publicado en [assets/README.md](assets/README.md).
-
-## Prueba de viabilidad
+## Ejecutar
 
 ```powershell
-.\.venv\Scripts\python.exe -m gesture_filters.probe
+Set-Location -LiteralPath 'C:\Users\major\OneDrive\Documentos\manuel\GIT\Filtro_Sandevistan'
+.\.venv\Scripts\python.exe -m gesture_filters.app
 ```
 
-Con ambas manos visibles, enfoca la ventana y pulsa **Espacio** para medir durante 60 segundos. La consola informa la resolución real, los FPS y cuántos fotogramas tuvieron dos manos detectadas. **Esc** cancela. Para aprobar esta fase, conserva el resumen de los 60 segundos y comprueba que detectó dos manos durante toda la medición.
+El primer comando sitúa la consola en la carpeta del proyecto de este PC. En otra instalación, abre la consola en la raíz del repositorio.
 
-Si Windows indica que la webcam está deshabilitada, habilítala en el Administrador de dispositivos. Si otro programa la está usando, ciérralo antes de ejecutar la prueba. Para otra cámara usa `--camera 1` y para probar Media Foundation usa `--backend msmf`.
+Con la ventana enfocada, sitúa un índice en la esquina superior izquierda apuntando hacia arriba y su pulgar hacia la derecha. Coloca el otro índice en la esquina inferior derecha apuntando hacia abajo y su pulgar hacia la izquierda. Dobla los otros tres dedos de cada mano. Mantén las dos L quietas unos **350 ms**. Mueve las manos para ajustar la región y suelta el gesto para desactivarla. El tamaño mínimo inicial es **80 × 80 px** a 640 × 480.
 
-Todas las imágenes se procesan localmente en RAM. La aplicación no graba ni transmite la imagen de la cámara.
+| Tecla | Acción |
+| --- | --- |
+| `1` | Estelas Sandevistan |
+| `2` | Escala de grises |
+| `+` / `-` | Ajustar intensidad |
+| `D` | Mostrar u ocultar puntos de las manos y contorno |
+| `Esc` | Cerrar la sesión y liberar la cámara |
 
-### Comprobaciones sin webcam
+La barra de título muestra los FPS, el efecto y el estado de la región. Para cambiar los parámetros iniciales usa `--help`. Por ejemplo, `--effect gris --intensity 0.7 --feather 0` inicia con escala de grises y borde sin transición. Puedes probar un tamaño de detección menor con `--tracking-size 480` manteniendo la resolución de salida.
+
+Si decides usar otra cámara, indica `--camera 1`. Si DirectShow falla con una cámara habilitada, prueba `--backend msmf` y cierra cualquier app que esté usando el dispositivo. El programa procesa las imágenes localmente en memoria y no graba ni transmite el video. El indicador `--gesture-log` guarda un CSV de tiempos y coordenadas solo cuando se solicita.
+
+## Pruebas manuales con cámara
+
+Ejecuta estos comandos únicamente cuando decidas habilitar y usar tu cámara. Las pruebas piden ambas manos en pantalla.
+
+1. **Viabilidad y detección.** Ejecuta `.\.venv\Scripts\python.exe -m gesture_filters.probe`. Muestra las dos manos, enfoca la ventana y pulsa **Espacio**. Mantén ambas visibles durante los 60 segundos. Guarda el resumen con resolución, FPS y cantidad de fotogramas con dos manos.
+2. **Captura durante dos minutos.** Ejecuta `.\.venv\Scripts\python.exe -m gesture_filters.app --viewer-only --seconds 120 --profile`. Comprueba que la ventana no se bloquee, que el video aparezca espejado y que puedas volver a abrir la cámara después del cierre. Prueba también una salida con **Esc**.
+3. **Gesto y efectos.** Ejecuta `.\.venv\Scripts\python.exe -m gesture_filters.app --debug`. Prueba primero con buena luz y luego con iluminación moderada, manos cruzadas y oclusiones breves. Cuenta por separado 20 intentos de detección de dos manos, 20 activaciones intencionales y 20 gestos diferentes. Las metas son al menos 18/20 detecciones y activaciones, y como máximo 1/20 activaciones accidentales. Prueba los dos efectos, los bordes del cuadro, cambios de tamaño y una pérdida breve del gesto.
+4. **Rendimiento durante diez minutos.** Ejecuta `.\.venv\Scripts\python.exe -m gesture_filters.app --seconds 600 --profile`. Activa y desactiva el efecto repetidamente. Conserva el resumen de FPS y p95 y comprueba que el consumo de memoria se estabilice en el Administrador de tareas. Las metas son al menos 20 FPS y un p95 de procesamiento de 50 ms o menos.
+
+Para medir fluctuación y desactivación, añade `--gesture-log "$env:TEMP\sandevistan-gesto.csv"` a la prueba 3. Usa un nombre de archivo nuevo en cada sesión. Con ambas manos quietas, calcula la desviación estándar de cada coordenada durante un tramo `activo` (meta ≤10 px). Para medir la desactivación toma la diferencia de `t_ms` entre el primer estado `perdido` y el siguiente `inactivo` al retirar las manos (meta <500 ms).
+
+## Pruebas y demostración sin cámara
 
 ```powershell
 .\.venv\Scripts\python.exe -m pytest
-.\.venv\Scripts\python.exe -m gesture_filters.probe --image 'C:\ruta\dos-manos.jpg'
+.\.venv\Scripts\python.exe -m gesture_filters.app --video 'C:\ruta\video.mp4' --headless --profile
+.\.venv\Scripts\python.exe scripts/demo.py "$env:TEMP\sandevistan-demo.gif"
 ```
 
-La opción `--image` informa cuántas manos y puntos por mano detectó en un archivo local. El [registro de validación](docs/validation.md) documenta los resultados de esta fase.
+Consulta [la validación por fase](docs/validation.md) y [las decisiones técnicas](docs/decisions.md).

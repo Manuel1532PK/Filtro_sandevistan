@@ -31,8 +31,9 @@ def pixel_landmarks(landmarks, width: int, height: int) -> np.ndarray:
 
 
 class HandTracker:
-    def __init__(self, model_path: Path) -> None:
+    def __init__(self, model_path: Path, max_edge: int = 0) -> None:
         self.model_path = model_path
+        self.max_edge = max_edge
 
     def __enter__(self):
         self.detector = create_detector(self.model_path, mp.tasks.vision.RunningMode.VIDEO)
@@ -44,8 +45,12 @@ class HandTracker:
 
     def detect(self, frame: np.ndarray, timestamp: float) -> list[np.ndarray]:
         self.timestamp_ms = max(self.timestamp_ms + 1, int(timestamp * 1000))
-        result = self.detector.detect_for_video(to_mp_image(frame), self.timestamp_ms)
         height, width = frame.shape[:2]
+        if self.max_edge and max(height, width) > self.max_edge:
+            scale = self.max_edge / max(height, width)
+            dimensions = (max(1, round(width * scale)), max(1, round(height * scale)))
+            frame = cv2.resize(frame, dimensions, interpolation=cv2.INTER_AREA)
+        result = self.detector.detect_for_video(to_mp_image(frame), self.timestamp_ms)
         return [pixel_landmarks(hand, width, height) for hand in result.hand_landmarks]
 
 

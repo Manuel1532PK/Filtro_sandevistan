@@ -56,10 +56,10 @@ class ROIController:
             self.reset()
 
         if candidate is None:
-            if self.state is ROIState.ACTIVE:
+            if self.state is ROIState.ACTIVE and self.config.loss_seconds > 0:
                 self.state = ROIState.LOST
                 self.since = timestamp
-            elif self.state is ROIState.CANDIDATE:
+            elif self.state in (ROIState.ACTIVE, ROIState.CANDIDATE):
                 self.reset()
         elif self.state in (ROIState.IDLE, ROIState.CANDIDATE):
             tolerance = max(1, self.config.stability_at_480p * min(frame_shape[:2]) / 480)

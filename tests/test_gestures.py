@@ -25,6 +25,8 @@ def test_rectangle_is_independent_of_hand_order_and_rejects_incompatible_l():
     expected = ROI(150, 113, 400, 347)
     assert recognize_rectangle([first, second], SHAPE, GestureConfig()) == expected
     assert recognize_rectangle([second, first], SHAPE, GestureConfig()) == expected
+    flipped = [hand * (-1, 1, 1) + (639, 0, 0) for hand in (first, second)]
+    assert recognize_rectangle(flipped, SHAPE, GestureConfig()) == ROI(239, 113, 489, 347)
     assert recognize_rectangle([first, hand + (400, 390, 0)], SHAPE, GestureConfig()) is None
     second[10:13] = second[9] + ((0, 10, 0), (0, 20, 0), (0, 30, 0))
     assert recognize_rectangle([first, second], SHAPE, GestureConfig()) is None
@@ -51,4 +53,12 @@ def test_hold_movement_and_temporary_loss():
     assert controller.state is ROIState.ACTIVE
     assert controller.update(None, 1.0, SHAPE) is not None
     assert controller.update(None, 1.26, SHAPE) is None
+    assert controller.state is ROIState.IDLE
+
+
+def test_zero_loss_duration_disables_on_first_missing_frame():
+    controller = ROIController(GestureConfig(activation_seconds=0, loss_seconds=0))
+    region = ROI(100, 100, 350, 350)
+    assert controller.update(region, 0.0, SHAPE) == region
+    assert controller.update(None, 0.1, SHAPE) is None
     assert controller.state is ROIState.IDLE

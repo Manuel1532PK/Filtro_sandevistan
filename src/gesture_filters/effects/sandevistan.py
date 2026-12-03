@@ -41,7 +41,8 @@ class Sandevistan:
             old = sample.frame[roi.slices]
             mixed += old * np.float32(weight)
             total_weight += weight
-            motion = np.maximum(motion, cv2.absdiff(current, old).max(axis=2))
+            blue_delta, green_delta, red_delta = cv2.split(cv2.absdiff(current, old))
+            motion = cv2.max(motion, cv2.max(blue_delta, cv2.max(green_delta, red_delta)))
 
         if total_weight == self.config.weights[0]:
             return current

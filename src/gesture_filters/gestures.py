@@ -31,6 +31,9 @@ def l_directions(hand: np.ndarray) -> tuple[np.ndarray, np.ndarray] | None:
         return None
 
     for base in (9, 13, 17):
+        bones = np.diff(hand[base:base + 4], axis=0)
+        if np.any(np.linalg.norm(bones, axis=1) < 0.03 * palm):
+            return None
         bent_at_pip = joint_cosine(hand, base, base + 1, base + 2) > -0.72
         bent_at_dip = joint_cosine(hand, base + 1, base + 2, base + 3) > -0.55
         if not (bent_at_pip or bent_at_dip):

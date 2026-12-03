@@ -3,7 +3,7 @@
 import argparse
 from math import isfinite
 from pathlib import Path
-from time import monotonic, monotonic_ns
+from time import perf_counter, perf_counter_ns
 
 import cv2
 import mediapipe as mp
@@ -54,10 +54,10 @@ def probe_camera(model_path: Path, camera_index: int, backend: str, seconds: flo
                 if not ok or frame is None:
                     raise RuntimeError("La cámara dejó de entregar imágenes.")
                 frame = cv2.flip(frame, 1)
-                timestamp_ms = max(timestamp_ms + 1, monotonic_ns() // 1_000_000)
+                timestamp_ms = max(timestamp_ms + 1, perf_counter_ns() // 1_000_000)
                 hands = detector.detect_for_video(to_mp_image(frame), timestamp_ms).hand_landmarks
                 height, width = frame.shape[:2]
-                now = monotonic()
+                now = perf_counter()
                 if start is None:
                     status = f"Manos: {len(hands)}/2 | Espacio para iniciar"
                 else:
@@ -73,7 +73,7 @@ def probe_camera(model_path: Path, camera_index: int, backend: str, seconds: flo
                     print("Prueba cancelada antes de completar la medición.")
                     return
                 if start is None and key == ord(" "):
-                    start = monotonic()
+                    start = perf_counter()
                 elif start is not None and elapsed >= seconds:
                     print(
                         f"Cámara {width}x{height} ({camera.getBackendName()}), "

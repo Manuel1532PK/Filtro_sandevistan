@@ -1,35 +1,47 @@
-# Validación de la fase 0
+# Validación del MVP
 
 **Fecha:** 3 de diciembre de 2026
 
-**Versión:** `0.1.0.dev0`, rama `fase-0-viabilidad`
+**Versión:** `0.1.0.dev0` en la rama `fase-7-entrega`
 
-**Estado:** bloqueada para aprobación por la webcam deshabilitada.
+**Estado:** implementación disponible. La validación con la cámara del PC queda a cargo del usuario.
+
+## Entorno
 
 | Componente | Entorno |
 | --- | --- |
 | Sistema operativo | Windows 11 Home Single Language x64, compilación 26300 |
 | Procesador | Intel Core 7 240H |
 | Gráficos | Intel Graphics y NVIDIA GeForce RTX 5060 Laptop GPU |
-| Python | 3.11.9 x64, entorno virtual local con el instalador firmado de Python Software Foundation |
-| Dependencias directas | MediaPipe 0.10.21, OpenCV 4.11.0.86, NumPy 1.26.4 y pytest 8.4.2 |
-| Modelo | Hand Landmarker Full FP16 v1, SHA-256 verificado frente a la tarjeta del modelo |
-| Resolución y FPS solicitados | 640×480 a 30 FPS |
-| Resolución y FPS reales | Sin medir, la cámara no entregó fotogramas |
+| Python | 3.11.9 x64, entorno virtual local |
+| Dependencias | MediaPipe 0.10.21, OpenCV 4.11.0.86, NumPy 1.26.4 y pytest 8.4.2 |
+| Modelo | Hand Landmarker Full FP16 v1, SHA-256 verificado frente a su tarjeta |
+| Captura solicitada | 640×480 a 30 FPS |
+| Resolución y FPS de la webcam | Pendientes de la prueba manual |
 
-## Resultados
+## Validación automática y estado por fase
 
-| Prueba | Resultado observado |
-| --- | --- |
-| Consistencia del entorno | `pip check` informó que todas las dependencias son compatibles. |
-| Pruebas automatizadas | 2 aprobadas. Carga del modelo con imagen vacía y liberación de una captura que no abre. |
-| Inferencia sin cámara | 2 manos de 21 puntos cada una en la imagen de muestra de MediaPipe (720×382). |
-| Captura física | La webcam ASUS FHD aparece como `CM_PROB_DISABLED`. OpenCV devolvió un error de apertura con DirectShow y Media Foundation. |
-| Habilitación del dispositivo | Windows devolvió «Acceso denegado» desde la sesión sin privilegios de administrador. |
-| Detección en vivo durante 60 segundos | Pendiente de habilitar la webcam y ejecutar la prueba con ambas manos visibles. |
+| Fase | Evidencia sin webcam | Validación manual pendiente |
+| --- | --- | --- |
+| 0 · Viabilidad | Dependencias fijadas y `pip check` correcto. Detección de dos manos y 21 puntos por mano en la imagen de muestra de MediaPipe. | Abrir la webcam y detectar dos manos durante 60 segundos. |
+| 1 · Captura | Lectura de un AVI sintético de 30 fotogramas a 160×120. Prueba automatizada de liberación para una cámara que no abre. | Captura real continua de dos minutos, salida con Esc y reapertura. |
+| 2 · Seguimiento | Se detectaron dos manos en los 90 fotogramas de 640×480 generados a partir de una foto de prueba. | Validar 18/20 intentos, manos cruzadas, iluminación moderada y oclusiones. |
+| 3 · Gesto y región | Puntos sintéticos verifican ambos órdenes y orientaciones, bloqueo de L incompatibles, límites, permanencia, EMA y recuperación tras pérdida breve. | Medir activaciones intencionales y accidentales, desviación de las esquinas y tiempo de desactivación. |
+| 4 · Composición | Igualdad exacta de píxeles exteriores con región móvil, bordes y tamaños distintos. | Comprobar el visor con movimiento real y cambios de tamaño. |
+| 5 · Sandevistan | Estelas visibles en la demostración sintética. Pruebas de muestras por tiempo, imagen estática, historial vacío y reinicios. | Comparar la intensidad y el aspecto con la referencia visual que se elija. |
+| 6 · Rendimiento | Perfil de un archivo a 640×480 y prueba de estrés del gesto y del compositor con 18.000 fotogramas. | Ejecutar los diez minutos de cámara con activaciones repetidas y medir FPS, p95 y memoria. |
+| 7 · Entrega | Instalación editable, los dos efectos bajo el mismo controlador, demostración reproducible e instrucciones de uso. | Verificar la instalación en otro PC y aprobar las pruebas de cámara antes de etiquetar `v0.1.0`. |
 
-La muestra positiva se descargó de [los recursos de prueba de MediaPipe](https://storage.googleapis.com/mediapipe-assets/right_hands.jpg). SHA-256 `4b5134daa4cb60465535239535f9f74c2842aba3aa5fd30bf04ef5678f93d87f`. La prueba sobre una imagen confirma la inferencia y el número de puntos.
+La muestra positiva salió de [los recursos de prueba de MediaPipe](https://storage.googleapis.com/mediapipe-assets/right_hands.jpg). SHA-256 `4b5134daa4cb60465535239535f9f74c2842aba3aa5fd30bf04ef5678f93d87f`. El video de 90 fotogramas repitió la foto para comprobar el modo de video de MediaPipe. Las manos de la foto no activan el gesto de dos L.
 
-## Aprobación pendiente
+## Rendimiento local
 
-Ejecutar el diagnóstico del [README](../README.md) con la webcam habilitada. Registrar resolución real, FPS, fotogramas con dos manos y fallos de lectura. Aprobar la fase cuando se completen los 60 segundos de captura y detección continua de dos manos.
+- Pruebas automatizadas finales: 14 aprobadas.
+- El perfil del archivo de 90 fotogramas a 640×480 obtuvo 43,74 FPS y 23,22 ms p95 con la imagen completa. Con detección a 480 px obtuvo 43,77 FPS y 23,78 ms p95. Ambas ejecuciones detectaron dos manos en los 90 fotogramas. Otra ejecución del mismo archivo antes de esta comparación obtuvo 16,26 FPS y 96,51 ms p95, por lo que se conserva la resolución completa por defecto y el desempeño se debe comprobar con la cámara.
+- El ensayo de estrés a 640×480 ejecutó 18.000 fotogramas, 60 activaciones y 14.220 fotogramas activos. El p95 de generación, gesto y composición fue 6,88 ms. El conjunto de trabajo medido cada 1.800 fotogramas pasó de 49,1 a 49,8 MiB. El exterior de la región se comparó en cada ciclo y el historial volvió a vacío al desactivar.
+
+El perfil del archivo mide el procesamiento sin espera de cámara ni presentación en pantalla. La prueba de estrés representa diez minutos a 30 FPS en sus marcas de tiempo y se ejecutó a velocidad de proceso. Inyectó puntos de manos sintéticos para medir permanencia, recuperación y procesamiento con regiones activas.
+
+## Webcam del PC
+
+Durante la fase 0, Windows reportó la ASUS FHD webcam como `CM_PROB_DISABLED` y denegó la habilitación desde la sesión sin privilegios de administrador. DirectShow y Media Foundation devolvieron un error de apertura. Durante las fases 1 a 7 se usaron archivos y datos sintéticos para las pruebas. Las instrucciones y metas de validación manual están en el [README](../README.md).
