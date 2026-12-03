@@ -1,0 +1,204 @@
+# Plan de desarrollo — Filtros gestuales en tiempo real
+
+## 1. Visión y alcance
+
+Crear una aplicación de escritorio que capture la cámara del PC, detecte las manos y permita delimitar una región rectangular mediante los dedos. Dentro de esa región se aplicará un efecto visual inspirado en el Sandevistan de Cyberpunk 2077: estelas temporales, separación cromática y sensación de movimiento acelerado. Fuera de la región, la imagen permanecerá intacta.
+
+El objetivo del MVP es demostrar que la interacción gestual y el procesamiento visual funcionan juntos en tiempo real. No se pretende reproducir exactamente el efecto comercial ni alterar físicamente el tiempo.
+
+### Decisiones iniciales propuestas
+- Python 3.11, OpenCV, NumPy y MediaPipe Hand Landmarker, sujeto a una prueba de compatibilidad en el PC objetivo.
+- Aplicación local, sin servidor, cuentas ni almacenamiento de video por defecto.
+- Dos manos: índice y pulgar de cada mano formando una L; las puntas de los índices representan esquinas opuestas. La geometría de ambas L sirve para validar la intención. Rectángulo alineado con los ejes en el MVP; cuadrado estricto como opción posterior.
+- Activación tras mantener el gesto estable durante 350 ms; región dinámica mientras se mantiene el gesto; desactivación al perderlo durante 250 ms. Valores iniciales configurables.
+- Cámara espejada para interacción natural; detección, coordenadas y composición deben compartir el mismo sistema de referencia.
+- Resolución inicial 640×480, objetivo de 30 FPS; mínimo provisional de 20 FPS en el PC de prueba.
+
+## 2. Arquitectura propuesta
+
+```text
+Cámara → Frame espejado → Detector de manos → Reconocedor de gesto
+                │                                │
+                │                         Controlador de ROI
+                ↓                                ↓
+         Historial de frames → Motor de efectos → Compositor → Pantalla
+```
+
+ROI significa región de interés. El detector entrega landmarks; el reconocedor decide si existe un gesto válido; el controlador estabiliza la región; el motor transforma imágenes; el compositor garantiza que los píxeles externos no cambien. Ningún filtro debe depender directamente de MediaPipe.
+
+```text
+project/
+├── README.md
+├── plan.md
+├── pyproject.toml
+├── assets/                 # Modelo de manos y documentación de procedencia
+├── src/gesture_filters/
+│   ├── app.py
+│   ├── config.py
+│   ├── camera.py
+│   ├── tracking.py
+│   ├── gestures.py
+│   ├── roi.py
+│   ├── compositor.py
+│   ├── metrics.py
+│   └── effects/
+│       ├── base.py
+│       ├── registry.py
+│       └── sandevistan.py
+├── tests/
+└── docs/
+    ├── decisions.md
+    └── validation.md
+```
+
+Contrato sugerido: `Effect.apply(frame, history, roi, timestamp) -> ndarray` devuelve una región procesada con dimensiones idénticas a la ROI. `reset()` limpia el estado temporal. El compositor es el único responsable de insertar la región procesada en una copia del frame original. El historial contiene frames originales, nunca resultados ya filtrados.
+
+## 3. Fases de implementación
+
+### Fase 0 — Viabilidad técnica y entorno
+- [ ] Crear repositorio Git y entorno virtual; comprobar cámara, permisos y versiones de dependencias.
+- [ ] Instalar OpenCV, NumPy, MediaPipe y pytest; fijar las versiones que funcionen realmente.
+- [ ] Obtener el modelo Hand Landmarker compatible y documentar su origen y licencia.
+- [ ] Ejecutar una prueba mínima de cámara y detección de dos manos.
+- [ ] Registrar SO, CPU, GPU, resolución y FPS base en `docs/validation.md`.
+
+**Entregable:** entorno reproducible y prueba de viabilidad.
+**Puerta de salida:** cámara operativa y detección de dos manos durante 60 segundos sin fallos. Si falla, resolver compatibilidad antes de avanzar; no asumir que las dependencias funcionan.
+
+### Fase 1 — Captura y visualización
+- [ ] Implementar apertura, lectura, espejo y cierre seguro de cámara.
+- [ ] Manejar cámara ocupada, desconectada o sin permisos; mostrar error comprensible.
+- [ ] Mostrar FPS y permitir salida con Esc.
+- [ ] Usar reloj monotónico para medir tiempos; evitar colas de frames sin límite.
+
+**Entregable:** visor de cámara estable sin filtros.
+**Puerta de salida:** 2 minutos de captura sin bloqueo; cierre libera la cámara; registrar FPS real y errores.
+
+### Fase 2 — Seguimiento de manos
+- [ ] Configurar detección de hasta dos manos mediante Hand Landmarker.
+- [ ] Convertir landmarks normalizados a píxeles y limitar coordenadas a la imagen.
+- [ ] Dibujar landmarks únicamente en modo depuración.
+- [ ] Validar manos cruzadas, iluminación moderada, oclusiones y pérdida de seguimiento.
+- [ ] Mantener timestamps crecientes y evitar depender del orden de detección de las manos.
+
+**Entregable:** módulo de seguimiento independiente.
+**Puerta de salida:** en 20 intentos controlados, detectar ambas manos en al menos 18; documentar distancia e iluminación de prueba. No confundir detección de manos con reconocimiento de gesto.
+
+### Fase 3 — Gesto y región de interés
+- [ ] Detectar L mediante ángulos de índice/pulgar y flexión de los otros dedos; normalizar umbrales por tamaño de mano.
+- [ ] Verificar que las L sean compatibles con esquinas opuestas del rectángulo; rechazar gestos ambiguos.
+- [ ] Calcular `x_min`, `y_min`, `x_max`, `y_max` a partir de las puntas de los índices; limitar al frame.
+- [ ] Rechazar regiones degeneradas o menores de 80×80 px a resolución inicial.
+- [ ] Suavizar coordenadas mediante EMA; comenzar con alpha=0.35 y ajustar experimentalmente.
+- [ ] Implementar estados IDLE → CANDIDATE → ACTIVE → LOST → IDLE; recuperar ACTIVE si el gesto reaparece antes del plazo de pérdida.
+- [ ] Mostrar contorno de ROI en modo depuración; no incorporarlo al frame usado para el historial.
+
+**Entregable:** selección gestual estable sin efecto complejo.
+**Puerta de salida:** al menos 18/20 activaciones intencionales; máximo 1/20 activaciones accidentales con gestos distintos; desactivación en menos de 500 ms desde la pérdida del gesto. Medir fluctuación de esquinas con manos quietas (meta inicial ≤10 px de desviación estándar).
+
+### Fase 4 — Composición y filtro de prueba
+- [ ] Implementar interfaz de efectos y registro por identificador.
+- [ ] Crear filtro de prueba en escala de grises o inversión de color.
+- [ ] Aplicarlo exclusivamente dentro de la ROI.
+- [ ] Validar ROI cerca de bordes, movimiento rápido y dimensiones cambiantes.
+- [ ] Añadir transición suave opcional en el borde, siempre hacia el interior de la región.
+
+**Entregable:** primer filtro funcional controlado por gestos.
+**Puerta de salida:** pruebas automatizadas confirman igualdad exacta de píxeles fuera de la ROI (antes de overlays de depuración), dimensiones correctas y ausencia de efecto cuando no hay gesto.
+
+### Fase 5 — Efecto Sandevistan
+- [ ] Crear buffer circular de frames originales con timestamps (inicio: máximo 12 frames).
+- [ ] Implementar estelas temporales combinando la imagen actual con muestras de aproximadamente 70, 140 y 210 ms de antigüedad; elegir por timestamp, no por número fijo de frames.
+- [ ] Empezar con pesos 0.65, 0.20, 0.10 y 0.05; renormalizar cuando falten muestras.
+- [ ] Añadir tintes cian/verde y separación RGB leve (2–4 px) como parámetros configurables; limitar desplazamientos a la región.
+- [ ] Probar realce de movimiento mediante diferencia entre frames; evitar parpadeos intensos.
+- [ ] Recortar todos los frames históricos con la ROI actual para evitar incompatibilidad al mover o redimensionar el rectángulo.
+- [ ] Limpiar historial/estado al desactivar, cambiar resolución o cambiar efecto; iniciar sin estelas hasta disponer de muestras.
+- [ ] Comparar visualmente con una referencia elegida por el usuario; ajustar intensidad sin copiar recursos del juego.
+
+**Entregable:** efecto temporal localizado con parámetros ajustables.
+**Puerta de salida:** estelas visibles durante movimiento, imagen estable en reposo, ningún píxel externo modificado, sin residuos al desactivar. Validar también con historial vacío y cámara a FPS variable.
+
+**Limitación:** mezclar frames genera imágenes fantasma, no una separación perfecta de personas y fondo. Si el objetivo artístico exige siluetas independientes o fondo congelado, evaluar segmentación y flujo óptico después del MVP.
+
+### Fase 6 — Rendimiento y robustez
+- [ ] Medir tiempo por captura, detección, gesto, efecto y composición; registrar FPS y percentil 95 del tiempo de procesamiento.
+- [ ] Ejecutar prueba continua de 10 minutos con activaciones repetidas.
+- [ ] Si hay lentitud, reducir resolución de detección, limitar historial y reutilizar buffers antes de añadir concurrencia o GPU.
+- [ ] Si se requiere procesamiento asíncrono, usar una cola acotada de último frame y descartar frames obsoletos.
+- [ ] Verificar memoria estable, recuperación ante pérdida de manos y cierre seguro.
+
+**Entregable:** informe de rendimiento y ajustes medidos.
+**Puerta de salida:** promedio ≥20 FPS, objetivo 30 FPS, sin bloqueos ni crecimiento sostenido de memoria; p95 de procesamiento ≤50 ms como meta inicial. El tiempo de procesamiento no equivale a latencia cámara-pantalla: medir esta última externamente si es necesaria.
+
+### Fase 7 — Interfaz, entrega y extensibilidad
+- [ ] Añadir controles de intensidad, selector de efectos y modo depuración.
+- [ ] Mantener interfaz sencilla con OpenCV inicialmente; evaluar PySide6 solo si se necesita una GUI más completa.
+- [ ] Crear un segundo filtro simple para demostrar que el registro admite extensiones sin modificar el detector ni el controlador de gestos.
+- [ ] Documentar instalación, ejecución, controles, solución de errores y privacidad.
+- [ ] Preparar demostración y etiquetar versión `v0.1.0` tras aprobar pruebas.
+
+**Entregable:** MVP reproducible y extensible.
+**Puerta de salida:** otra persona puede instalar y ejecutar el proyecto siguiendo el README; los dos efectos funcionan con el mismo gesto y compositor.
+
+## 4. Estrategia de pruebas
+
+| Prueba | Tipo | Resultado esperado |
+|---|---|---|
+| ROI invertida, fuera de límites o pequeña | Unitaria | Normalizar, limitar o rechazar según corresponda |
+| Gesto válido, inválido y pérdida temporal | Unitaria con landmarks sintéticos | Transiciones correctas usando timestamps simulados |
+| Suavizado de coordenadas | Unitaria | Reduce fluctuación sin salir del frame |
+| Composición con ROI móvil | Unitaria con arrays NumPy | Exterior idéntico al original |
+| Historial vacío, lleno y reiniciado | Unitaria | Sin excepciones; capacidad acotada |
+| Estelas sobre objeto sintético móvil | Unitaria/integración | Rastro visible en posiciones históricas |
+| Cámara y manos reales | Manual | Cumple puertas de salida de fases 1–3 |
+| Ejecución continua | Rendimiento | Cumple fase 6 |
+
+Usar `pytest` para lógica determinista. No depender de una cámara física para ejecutar pruebas unitarias. Las pruebas manuales deben registrar número de intentos, éxitos, condiciones y fallos. Los umbrales son metas propuestas, no resultados ya obtenidos.
+
+## 5. Riesgos y mitigaciones
+
+| Riesgo | Mitigación |
+|---|---|
+| MediaPipe incompatible con el entorno | Validar en fase 0 y fijar versiones |
+| Activaciones involuntarias | Validación geométrica, permanencia e histéresis |
+| ROI temblorosa | EMA y ajuste basado en mediciones |
+| Estelas de fondo no deseadas | Máscara de movimiento; segmentación futura si hace falta |
+| Bajo rendimiento | Perfilado antes de optimizar; resolución y buffers acotados |
+| Efecto distinto de la referencia | Aprobar prototipo visual antes de añadir complejidad |
+| Exposición de imágenes personales | Procesamiento local; grabación solo con consentimiento explícito |
+
+## 6. Protocolo para desarrollar con un agente de programación
+
+Ejecutar una fase por vez, en una rama de Git por fase. No solicitar la implementación completa de una sola vez. Antes de cada fase, revisar el estado del repositorio y las dependencias. Después de cada fase, ejecutar pruebas, revisar cambios y completar el registro de validación. No marcar tareas como completadas sin evidencia; no avanzar si falla una puerta de salida. No inventar métricas ni resultados de cámara: las verificaciones físicas requieren participación humana.
+
+Prompt reutilizable:
+
+```text
+Actúa como ingeniero senior de visión por computador. Lee plan.md, README.md
+ y docs/validation.md si existen. Implementa exclusivamente la fase N.
+ Antes de modificar archivos, identifica dependencias, riesgos y criterios de aceptación.
+ Mantén separación de responsabilidades y evita dependencias innecesarias.
+ Ejecuta pruebas automatizadas disponibles y reporta resultados reales.
+ Indica las pruebas manuales que debo ejecutar en mi PC.
+ Actualiza el registro de validación con evidencia y limitaciones.
+ No avances a la siguiente fase ni marques pruebas manuales como aprobadas
+ sin mi confirmación. Presenta los archivos modificados y cambios pendientes.
+```
+
+Registro por fase: fecha, versión/commit, entorno, pruebas ejecutadas, resultados medidos, fallos, correcciones, evidencias y decisión (aprobada / bloqueada / pendiente de validación manual).
+
+## 7. Definición de terminado del MVP
+
+- [ ] Cámara local estable y cierre seguro.
+- [ ] Gesto de dos manos delimita y actualiza la región.
+- [ ] Sandevistan temporal visible únicamente dentro de la región.
+- [ ] Desactivación limpia y sin residuos.
+- [ ] Pruebas automatizadas aprobadas y validación manual documentada.
+- [ ] Rendimiento medido y aceptado en el PC objetivo.
+- [ ] Segundo filtro demuestra extensibilidad.
+- [ ] README permite reproducir la instalación.
+
+## 8. Evolución posterior (fuera del MVP)
+
+Cuadrado estricto, bloqueo de ROI tras soltar el gesto, selección con una mano, rectángulos rotados, segmentación de personas, flujo óptico, congelación selectiva del fondo, filtros adicionales, cámara virtual para streaming y aceleración GPU. Priorizar según resultados del MVP, no implementarlos anticipadamente.
