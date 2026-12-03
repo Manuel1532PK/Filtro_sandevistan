@@ -180,6 +180,7 @@ def run_session(args, capture, source, tracker, log_file) -> None:
 
 def main(argv=None) -> int:
     parser, args = parse_args(argv)
+    cv2.setNumThreads(1)
     source = args.camera if args.video is None else args.video
     tracker = nullcontext() if args.viewer_only else HandTracker(args.model, args.tracking_size)
     window_open = False

@@ -25,17 +25,17 @@ Set-Location -LiteralPath 'C:\Users\major\OneDrive\Documentos\manuel\GIT\Filtro_
 
 El primer comando sitúa la consola en la carpeta del proyecto de este PC. En otra instalación, abre la consola en la raíz del repositorio.
 
-Con la ventana enfocada, sitúa un índice en la esquina superior izquierda apuntando hacia arriba y su pulgar hacia la derecha. Coloca el otro índice en la esquina inferior derecha apuntando hacia abajo y su pulgar hacia la izquierda. Dobla los otros tres dedos de cada mano. Mantén las dos L quietas unos **350 ms**. Mueve las manos para ajustar la región y suelta el gesto para desactivarla. El tamaño mínimo inicial es **80 × 80 px** a 640 × 480.
+Con la ventana enfocada, sitúa un índice en la esquina superior izquierda apuntando hacia arriba y su pulgar hacia la derecha. Coloca el otro índice en la esquina inferior derecha apuntando hacia abajo y su pulgar hacia la izquierda. Dobla los otros tres dedos de cada mano. Al reconocer las dos L aparece el marco con una cuadrícula tenue. Mantén las manos unos **350 ms** para activar el efecto. Después puedes moverlas para ajustar la selección y soltar el gesto para cerrarla. El tamaño mínimo inicial es **80 × 80 px** a 640 × 480.
 
 | Tecla | Acción |
 | --- | --- |
 | `1` | Estelas Sandevistan |
 | `2` | Escala de grises |
 | `+` / `-` | Ajustar intensidad |
-| `D` | Mostrar u ocultar puntos de las manos y contorno |
+| `D` | Mostrar u ocultar los puntos de las manos |
 | `Esc` | Cerrar la sesión y liberar la cámara |
 
-La barra de título muestra los FPS, el efecto y el estado de la región. Para cambiar los parámetros iniciales usa `--help`. Por ejemplo, `--effect gris --intensity 0.7 --feather 0` inicia con escala de grises y borde sin transición. Puedes probar un tamaño de detección menor con `--tracking-size 480` manteniendo la resolución de salida.
+La estela usa hasta **850 ms** de historial y hasta **8 copias** de las posiciones anteriores. Ajusta la duración con `--trail-ms 700` hasta `--trail-ms 1000`. La barra de título muestra los FPS, el efecto y el estado de la región. Para cambiar los parámetros iniciales usa `--help`. Por ejemplo, `--effect gris --intensity 0.7 --feather 0` inicia con escala de grises y borde sin transición. Puedes probar un tamaño de detección menor con `--tracking-size 480` manteniendo la resolución de salida.
 
 Si decides usar otra cámara, indica `--camera 1`. Si DirectShow falla con una cámara habilitada, prueba `--backend msmf` y cierra cualquier app que esté usando el dispositivo. El programa procesa las imágenes localmente en memoria y no graba ni transmite el video. El indicador `--gesture-log` guarda un CSV de tiempos y coordenadas solo cuando se solicita.
 

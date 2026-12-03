@@ -1,19 +1,23 @@
 # Contexto de trabajo — Filtro Sandevistan
 
-**Actualizado el 3 de diciembre de 2026.**
+Actualizado el 3 de diciembre de 2026.
 
-El usuario probó el MVP con su webcam y reportó que funciona bien. La base del código está en `fase-7-entrega`, commit `9ac426f`. El [plan de desarrollo](plan.md) conserva las fases iniciales y agrega las fases 8 a 10 para la siguiente iteración. Las métricas de la prueba del usuario quedan pendientes de registro.
+El usuario confirmó que el MVP original funcionó con su webcam. Esa versión está en el commit `9ac426f`. El [plan](plan.md) documenta la siguiente iteración en las fases 8 a 10. La interfaz y las estelas nuevas ya están implementadas. La prueba con cámara de esta iteración queda pendiente.
 
-## Próxima tarea
+## Qué probar primero
 
-Implementar primero la fase 8 del plan. Con dos L invertidas, las puntas de los índices forman las esquinas de un marco rectangular, como una selección por arrastre. Mostrar la cuadrícula tenue desde que el gesto es válido y el efecto cuando se confirma. El marco se dibuja dentro del rectángulo y debe verse sin activar la depuración. La palabra «cuadrado» se interpreta inicialmente como el marco de selección del escritorio, con ancho y alto libres.
+En una consola abierta en la raíz del repositorio:
 
-La fase 9 amplía la memoria visual de la estela. La captura adjunta en la conversación muestra una figura nítida al frente y varias copias de poses pasadas, de tonos cálidos cerca de la figura y violetas, azules y cian hacia el extremo. Usar esa progresión, la separación de las copias y su pérdida de opacidad como criterio visual.
+```powershell
+.\.venv\Scripts\python.exe -m gesture_filters.app --profile
+```
 
-## Datos para retomar
+Forma dos L invertidas y mueve cualquiera de los índices. El marco y la cuadrícula deben seguir la selección en modo normal. Mantén el gesto 350 ms para activar el efecto, mueve un brazo o una figura dentro del marco y cruza un borde de la selección. Suelta el gesto para comprobar que el efecto y el marco desaparecen. Variar `--trail-ms 700` o `--trail-ms 1000` permite comparar el alcance. La tecla `D` muestra los puntos de las manos.
 
-- `src/gesture_filters/gestures.py` reconoce la orientación de las L. `roi.py` suaviza las esquinas y decide cuándo hay una región activa. `app.py` controla la vista y dibuja el contorno actual en depuración.
-- `src/gesture_filters/config.py` fija 350 ms de confirmación y 250 ms de tolerancia al perder el gesto. Son tiempos de interacción. En `effects/sandevistan.py` las muestras llegan hasta 210 ms y en `effects/engine.py` el historial admite hasta 12 fotogramas.
-- La propuesta de la siguiente iteración es una ventana de estela de 850 ms y 6 a 8 copias visibles cuando haya muestras suficientes. Los valores se ajustarán con la comparación visual y las mediciones.
-- El procesado es local. Mantener el exterior de la selección idéntico al fotograma original y limitar la memoria del historial. Para la comprobación automática, usar datos sintéticos o un video local autorizado. El usuario realiza las pruebas de cámara.
-- Desde la raíz, lanzar las pruebas con `.\.venv\Scripts\python.exe -m pytest`. El [README](README.md) contiene los comandos manuales y [docs/validation.md](docs/validation.md) describe la evidencia acumulada.
+## Dónde continuar
+
+- `roi.py` diferencia la selección que se muestra de la región confirmada que puede recibir el efecto. `selection.py` dibuja la cuadrícula después de la composición y dentro del recorte.
+- `effects/engine.py` toma muestras originales como máximo 15 veces por segundo, elimina las que exceden la ventana temporal y limita el historial a 18. `effects/sandevistan.py` busca hasta 8 muestras por su marca de tiempo y aplica opacidad y color según su antigüedad.
+- El fondo se estima a partir de tres vistas de la región. Los bordes de la figura o los objetos del fondo en movimiento pueden crear contornos adicionales. Si son notorios con la cámara, compara la máscara actual con segmentación de primer plano usando la misma toma y registra el costo de rendimiento.
+- La referencia visual adjunta muestra una figura presente nítida y una secuencia de poses pasadas, con tonos cálidos, magenta, azul y cian. Usa esos rasgos para evaluar el parecido con el usuario.
+- El [README](README.md) contiene los comandos de instalación y pruebas. Registra FPS, p95, memoria y observaciones del gesto en [docs/validation.md](docs/validation.md). Ejecuta la suite con `.\.venv\Scripts\python.exe -m pytest`.

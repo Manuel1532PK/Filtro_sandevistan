@@ -69,3 +69,12 @@ def test_static_frame_empty_history_and_reset():
     assert engine.patch(small, roi, 3.41).shape == (50, 60, 3)
     engine.select("sandevistan")
     np.testing.assert_array_equal(engine.patch(frame, roi, 3.5), frame[roi.slices])
+
+
+def test_large_selection_preserves_stationary_fine_detail():
+    rng = np.random.default_rng(7)
+    frame = rng.integers(0, 256, (480, 640, 3), dtype=np.uint8)
+    region = ROI(0, 0, 640, 480)
+    effect = Sandevistan()
+    past = [FrameSample(0.2, frame), FrameSample(0.5, frame), FrameSample(0.9, frame)]
+    np.testing.assert_array_equal(effect.apply(frame, past, region, 1.0), frame)

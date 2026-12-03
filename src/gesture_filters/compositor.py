@@ -27,8 +27,11 @@ def compose(
         distance_x = np.minimum(x, width - 1 - x)
         distance_y = np.minimum(y, height - 1 - y)
         alpha = np.minimum(distance_y[:, None], distance_x[None, :])
-        alpha = (np.minimum(alpha / feather, 1.0) * intensity)[..., None]
-        processed = np.rint(original + alpha * (processed.astype(np.float32) - original)).astype(frame.dtype)
+        alpha = np.minimum(alpha / feather, 1.0) * intensity
+        if frame.dtype == np.uint8:
+            processed = cv2.blendLinear(processed, original, alpha, 1.0 - alpha)
+        else:
+            processed = np.rint(original + alpha[..., None] * (processed.astype(np.float32) - original)).astype(frame.dtype)
     elif intensity != 1.0:
         processed = cv2.addWeighted(original, 1.0 - intensity, processed, intensity, 0)
 

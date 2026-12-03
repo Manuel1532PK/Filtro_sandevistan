@@ -50,3 +50,10 @@ Durante la fase 0, Windows reportó la ASUS FHD webcam como `CM_PROB_DISABLED` y
 ### Confirmación del usuario
 
 El 3 de diciembre de 2026, el usuario informó que probó el MVP con la webcam y que funciona bien. La confirmación es funcional y cualitativa. Quedan pendientes de registrar la duración, el número de intentos, las condiciones, los FPS y el p95 de su prueba. Las fases 8 a 10 del [plan](../plan.md) recogen las mejoras solicitadas después de esa prueba.
+
+## Iteración del marco y las estelas largas
+
+- Las 18 pruebas automatizadas pasaron. Se verificaron la vista previa sin efecto, el arrastre de la selección, el dibujo y la composición limitados al interior, las muestras con FPS variables, el fondo quieto y el reinicio del historial.
+- La comparación animada usa la misma escena para la imagen original, el efecto de 210 ms del commit 9ac426f y el efecto de 850 ms. Incluye movimiento, pausa, cambio de sentido, un detalle de fondo en movimiento y una figura que cruza el marco. La figura presente se distingue de las copias anteriores. Las máscaras de movimiento pueden incluir cambios visibles del fondo.
+- En 240 fotogramas sintéticos de 640 × 480 con una selección de 595 × 448, el p95 de efecto, composición y marco fue de 16,80 ms. Se eligieron hasta ocho muestras con un alcance observado de 800 ms. El historial final conservó 13 imágenes (11,43 MiB) y el conjunto de trabajo del proceso pasó de 125,1 a 150,2 MiB durante la pasada, con la escena precargada.
+- En el perfil de la aplicación con un video sintético de 150 fotogramas a 640 × 480 se ejecutó MediaPipe y se inyectaron las coordenadas de las manos para mantener activa la región en 139 fotogramas. El resultado fue de 33,39 FPS y 38,92 ms p95 de procesamiento. El perfil mide el costo del procesamiento con el efecto activo. La precisión del gesto y el rendimiento sostenido con webcam quedan pendientes de validación manual.

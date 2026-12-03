@@ -49,17 +49,20 @@ def blend_silhouette(result, source, alpha, color, strength, shift) -> None:
     if width == 0:
         return
     bounds = np.s_[y:y + height, x:x + width]
-    patch = source[bounds].astype(np.float32)
+    patch = source[bounds]
     if shift:
+        patch = patch.copy()
         columns = np.arange(x, x + width)
         patch[:, :, 0] = source[y:y + height, np.maximum(0, columns - shift), 0]
         patch[:, :, 2] = source[y:y + height, np.minimum(source.shape[1] - 1, columns + shift), 2]
     if strength:
-        luminance = patch.max(axis=2, keepdims=True) / 255.0
-        patch = patch * (1.0 - strength) + strength * luminance * color
+        luma = np.array((0.114, 0.587, 0.299), dtype=np.float32)
+        matrix = np.eye(3, dtype=np.float32) * (1.0 - strength)
+        matrix += (strength / 255.0) * np.outer(color, luma)
+        patch = cv2.transform(patch, matrix)
     target = result[bounds]
-    mix = alpha[bounds][..., None].astype(np.float32) / 255.0
-    target[:] = np.rint(target + mix * (patch - target)).astype(np.uint8)
+    mix = alpha[bounds].astype(np.float32) / 255.0
+    cv2.blendLinear(patch, target, mix, 1.0 - mix, dst=target)
 
 
 class Sandevistan:
@@ -75,21 +78,33 @@ class Sandevistan:
         if len(samples) < 2:
             return current
 
-        oldest = samples[0].frame[roi.slices]
-        middle = samples[len(samples) // 2].frame[roi.slices]
-        background = background_reference(current, oldest, middle)
-        current_alpha = foreground_opacity(current, background)
-        result = current.copy()
-        for sample in samples:
+        height, width = current.shape[:2]
+        ratio = min(1.0, 280 / max(height, width))
+        mask_size = (max(1, round(width * ratio)), max(1, round(height * ratio)))
+        small_current = current if ratio == 1.0 else cv2.resize(current, mask_size, interpolation=cv2.INTER_LINEAR)
+        sample_crops = [sample.frame[roi.slices] for sample in samples]
+        mask_crops = sample_crops
+        if ratio < 1.0:
+            mask_crops = [cv2.resize(crop, mask_size, interpolation=cv2.INTER_LINEAR) for crop in sample_crops]
+        background = background_reference(small_current, mask_crops[0], mask_crops[len(samples) // 2])
+        current_alpha = foreground_opacity(small_current, background)
+        result = small_current.copy()
+        shift = round(self.config.rgb_shift * ratio)
+        for sample, old in zip(samples, mask_crops, strict=True):
             age = min(1.0, (timestamp - sample.timestamp) / self.config.duration)
             position = age * (len(PALETTE_BGR) - 1)
             left = int(position)
             right = min(left + 1, len(PALETTE_BGR) - 1)
             color = PALETTE_BGR[left] + (position - left) * (PALETTE_BGR[right] - PALETTE_BGR[left])
             opacity = 0.22 + 0.53 * (1.0 - age)
-            old = sample.frame[roi.slices]
             alpha = cv2.convertScaleAbs(foreground_opacity(old, background), alpha=opacity)
-            blend_silhouette(result, old, alpha, color, 0.36 * self.config.tint_strength, self.config.rgb_shift)
+            blend_silhouette(result, old, alpha, color, 0.36 * self.config.tint_strength, shift)
 
-        blend_silhouette(result, current, current_alpha, None, 0, 0)
-        return result
+        blend_silhouette(result, small_current, current_alpha, None, 0, 0)
+        if ratio == 1.0:
+            return result
+
+        # Reescalar solo el cambio de color conserva el detalle de la toma actual.
+        delta = cv2.subtract(result, small_current, dtype=cv2.CV_16S)
+        delta = cv2.resize(delta, (width, height), interpolation=cv2.INTER_LINEAR)
+        return cv2.add(current, delta, dtype=cv2.CV_8U)
