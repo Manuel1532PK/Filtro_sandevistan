@@ -4,7 +4,7 @@
 
 **Versión:** `0.1.0.dev0` en la rama `fase-7-entrega`
 
-**Estado:** implementación disponible. La validación con la cámara del PC queda a cargo del usuario.
+**Estado:** MVP funcional según la prueba del usuario. Las métricas de cámara quedan pendientes de registro.
 
 ## Entorno
 
@@ -45,3 +45,8 @@ El perfil del archivo mide el procesamiento sin espera de cámara ni presentaci�
 ## Webcam del PC
 
 Durante la fase 0, Windows reportó la ASUS FHD webcam como `CM_PROB_DISABLED` y denegó la habilitación desde la sesión sin privilegios de administrador. DirectShow y Media Foundation devolvieron un error de apertura. Durante las fases 1 a 7 se usaron archivos y datos sintéticos para las pruebas. Las instrucciones y metas de validación manual están en el [README](../README.md).
+
+
+### Confirmación del usuario
+
+El 3 de diciembre de 2026, el usuario informó que probó el MVP con la webcam y que funciona bien. La confirmación es funcional y cualitativa. Quedan pendientes de registrar la duración, el número de intentos, las condiciones, los FPS y el p95 de su prueba. Las fases 8 a 10 del [plan](../plan.md) recogen las mejoras solicitadas después de esa prueba.

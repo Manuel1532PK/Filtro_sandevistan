@@ -1,5 +1,7 @@
 # Plan de desarrollo — Filtros gestuales en tiempo real
 
+Para continuar después del MVP, consulta la [iteración de marco y estelas](#9-siguiente-iteración--marco-de-selección-y-estelas-más-largas) y el [contexto de trabajo](CONTEXT.md).
+
 ## 1. Visión y alcance
 
 Crear una aplicación de escritorio que capture la cámara del PC, detecte las manos y permita delimitar una región rectangular mediante los dedos. Dentro de esa región se aplicará un efecto visual inspirado en el Sandevistan de Cyberpunk 2077: estelas temporales, separación cromática y sensación de movimiento acelerado. Fuera de la región, la imagen permanecerá intacta.
@@ -202,3 +204,35 @@ Registro por fase: fecha, versión/commit, entorno, pruebas ejecutadas, resultad
 ## 8. Evolución posterior (fuera del MVP)
 
 Cuadrado estricto, bloqueo de ROI tras soltar el gesto, selección con una mano, rectángulos rotados, segmentación de personas, flujo óptico, congelación selectiva del fondo, filtros adicionales, cámara virtual para streaming y aceleración GPU. Priorizar según resultados del MVP, no implementarlos anticipadamente.
+
+
+## 9. Siguiente iteración — Marco de selección y estelas más largas
+
+**Punto de partida.** El usuario probó el MVP con su cámara y confirmó que funciona. La referencia técnica es el commit `9ac426f` de `fase-7-entrega`. El archivo [CONTEXT.md](CONTEXT.md) reúne el contexto para retomar el trabajo.
+
+### Fase 8 — Selección visible con dos L invertidas
+
+- [ ] Usar las puntas de los dos índices como esquinas opuestas. Mostrar un marco de selección alineado con la pantalla que se expanda o se contraiga al mover cualquiera de las manos, como al arrastrar con el botón izquierdo. La forma inicial será rectangular, con ancho y alto independientes.
+- [ ] Mostrar el marco y una cuadrícula tenue como vista previa cuando las dos L sean válidas y tengan el tamaño mínimo. La confirmación del gesto habilita el efecto dentro de esa misma selección. El marco se muestra en la vista normal y la depuración sigue mostrando los puntos de las manos.
+- [ ] Mantener el seguimiento suave mientras se mueve la selección. Aceptar ambas diagonales y ambos órdenes de detección. Limitar el rectángulo al fotograma y permitir cubrir una zona amplia hasta sus bordes.
+- [ ] Conservar inicialmente los 350 ms configurables de confirmación. La vista previa debe aparecer al reconocer el gesto. Medir si el arrastre se siente más natural con una confirmación menor y ajustar solo tras comprobar activaciones accidentales.
+- [ ] Dibujar el marco y la cuadrícula después de componer el efecto. Recortar el trazo y el patrón al interior para que los píxeles exteriores sean idénticos incluso con la selección visible en el modo normal.
+
+**Aceptación.** El marco aparece sin pulsar `D`, sigue a ambos índices y funciona al expandirlo o reducirlo cerca de los bordes. Antes de confirmar aparece solo la selección. Tras confirmar aparece el efecto dentro del marco. Al perder el gesto de forma sostenida desaparecen la selección y el efecto, y una nueva activación arranca con historial limpio.
+
+### Fase 9 — Estelas de siluetas con mayor alcance temporal
+
+- [ ] Separar el tiempo de confirmación del gesto de la duración de la estela. Las muestras actuales corresponden a 70, 140 y 210 ms. Prototipar una ventana de **850 ms**, ajustable inicialmente entre **700 y 1.000 ms**, con **6 a 8 copias anteriores** cuando haya historial suficiente. El efecto se actualiza por todo el tiempo que se mantiene el gesto.
+- [ ] Aplicar la referencia visual adjunta en esta conversación. La figura actual se ve nítida al frente. Las copias conservan poses reconocibles en posiciones pasadas y pierden opacidad con la antigüedad. Probar una progresión de tonos cálidos a magenta, azul y cian a lo largo de la estela.
+- [ ] Componer las copias de la más antigua a la más reciente, recortarlas al marco actual y dar prioridad a la figura presente. Emparejar las muestras por marca de tiempo para que los cambios de FPS mantengan el alcance temporal.
+- [ ] Evaluar primero máscaras suaves de movimiento por muestra. Si se duplica demasiado fondo o se pierde la forma de la figura, comparar con una máscara de primer plano o segmentación ligera. Probar un fondo estático y otro con movimiento antes de elegir.
+- [ ] Mantener un historial acotado por tiempo y por cantidad de muestras, con un intervalo mínimo de almacenamiento. Empezar por un intervalo de **60 a 90 ms**, medir memoria y verificar cobertura a FPS variables. Limpiar las muestras al desactivar el efecto, cambiar de efecto o cambiar de resolución.
+
+**Aceptación.** Una figura en movimiento deja varias siluetas separables durante más tiempo que el efecto actual. La figura presente conserva claridad, el fondo quieto permanece estable y el exterior del marco coincide píxel por píxel con la imagen original. Al inicio la estela crece conforme llegan muestras y tras la desactivación desaparece por completo.
+
+### Fase 10 — Comparación visual y rendimiento
+
+- [ ] Preparar una comparación del efecto actual y el nuevo con el mismo video local autorizado o la misma escena sintética. Incluir movimientos lentos y rápidos, cambios de dirección, una figura quieta y un movimiento que cruce el borde del marco.
+- [ ] Automatizar la prueba del marco y la cuadrícula cerca de los bordes, la igualdad exterior, la selección de muestras a FPS variables y el reinicio del historial. Conservar el caso de activación breve y pérdida del gesto.
+- [ ] Registrar el aspecto de las siluetas, las activaciones accidentales, el horizonte de estela medido, los FPS, el p95 y la memoria. Revisar el mínimo de 20 FPS y el p95 de 50 ms a 640 × 480 en el PC objetivo con el efecto activo.
+- [ ] Pedir al usuario que valide el gesto, el aspecto y el rendimiento en su cámara. Registrar resultados medidos y ajustes en [docs/validation.md](docs/validation.md).
