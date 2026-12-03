@@ -15,6 +15,9 @@ from gesture_filters.config import GestureConfig
 from gesture_filters.gestures import recognize_rectangle
 from gesture_filters.roi import ROIController
 
+from gesture_filters.compositor import compose
+from gesture_filters.effects.registry import create_effect
+
 WINDOW = "Filtro Sandevistan"
 
 
@@ -36,6 +39,7 @@ def main() -> int:
     source = args.camera if args.video is None else args.video
     config = GestureConfig()
     controller = ROIController(config)
+    effect = create_effect("gris")
     count = 0
     window_open = False
     try:
@@ -48,6 +52,9 @@ def main() -> int:
                 hands = tracker.detect(frame, monotonic())
                 candidate = recognize_rectangle(hands, frame.shape, config)
                 roi = controller.update(candidate, monotonic(), frame.shape)
+                if roi is not None:
+                    crop = effect.apply(frame, (), roi, monotonic())
+                    frame = compose(frame, roi, crop)
                 if args.debug and not args.headless:
                     draw_landmarks(frame, hands)
                     if roi is not None:
