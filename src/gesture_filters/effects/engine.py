@@ -1,4 +1,4 @@
-"""Conserva únicamente imágenes originales de la sesión activa."""
+"""Conserva muestras originales en un historial acotado."""
 
 from collections import deque
 
@@ -9,11 +9,14 @@ from gesture_filters.effects.registry import create_effect
 from gesture_filters.effects.sandevistan import TrailConfig
 from gesture_filters.roi import ROI
 
+SAMPLE_INTERVAL = 1.0 / 15.0
+MAX_SAMPLES = 18
+
 
 class EffectEngine:
     def __init__(self, name: str, trails: TrailConfig = TrailConfig()) -> None:
         self.trails = trails
-        self.history: deque[FrameSample] = deque(maxlen=12)
+        self.history: deque[FrameSample] = deque(maxlen=MAX_SAMPLES)
         self.shape = None
         self.name = name
         self.effect = create_effect(name, trails)
@@ -37,7 +40,11 @@ class EffectEngine:
             return None
 
         self.shape = frame.shape
+        while self.history and timestamp - self.history[0].timestamp > self.trails.duration + 1e-9:
+            self.history.popleft()
         crop = self.effect.apply(frame, self.history, roi, timestamp)
-        if self.name == "sandevistan":
+        if self.name == "sandevistan" and (
+            not self.history or timestamp - self.history[-1].timestamp >= SAMPLE_INTERVAL - 1e-9
+        ):
             self.history.append(FrameSample(timestamp, frame.copy()))
         return crop

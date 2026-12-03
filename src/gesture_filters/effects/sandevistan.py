@@ -1,4 +1,4 @@
-"""Estelas temporales con realce de movimiento y separación cromática."""
+"""Siluetas temporales sobre una referencia de fondo estimada."""
 
 from dataclasses import dataclass
 
@@ -6,13 +6,60 @@ import cv2
 import numpy as np
 
 
+PALETTE_BGR = np.array(((76, 158, 255), (181, 76, 224), (255, 108, 75), (240, 235, 95)), dtype=np.float32)
+MOTION_ALPHA = np.clip((np.arange(256, dtype=np.int16) - 12) * 8, 0, 255).astype(np.uint8)
+
+
 @dataclass(frozen=True)
 class TrailConfig:
-    delays: tuple[float, ...] = (0.070, 0.140, 0.210)
-    weights: tuple[float, ...] = (0.65, 0.20, 0.10, 0.05)
-    sample_tolerance: float = 0.050
+    duration: float = 0.850
+    copies: int = 8
     rgb_shift: int = 3
     tint_strength: float = 1.0
+
+
+def trail_samples(history, timestamp: float, config: TrailConfig):
+    available = [item for item in history if 0 < timestamp - item.timestamp <= config.duration + 1e-9]
+    step = config.duration / config.copies
+    for index in range(config.copies, 0, -1):
+        if not available:
+            break
+        target = timestamp - index * step
+        pick = min(range(len(available)), key=lambda pos: abs(available[pos].timestamp - target))
+        if abs(available[pick].timestamp - target) <= step * 0.60:
+            yield available[pick]
+            available = available[pick + 1:]
+
+
+def background_reference(current: np.ndarray, oldest: np.ndarray, middle: np.ndarray) -> np.ndarray:
+    # Mediana de tres momentos: conserva lo que coincide en al menos dos vistas.
+    low = cv2.min(oldest, middle)
+    high = cv2.max(oldest, middle)
+    return cv2.max(low, cv2.min(high, current))
+
+
+def foreground_opacity(frame: np.ndarray, background: np.ndarray) -> np.ndarray:
+    blue, green, red = cv2.split(cv2.absdiff(frame, background))
+    alpha = cv2.LUT(cv2.max(blue, cv2.max(green, red)), MOTION_ALPHA)
+    return cv2.GaussianBlur(alpha, (3, 3), 0, borderType=cv2.BORDER_REPLICATE)
+
+
+def blend_silhouette(result, source, alpha, color, strength, shift) -> None:
+    x, y, width, height = cv2.boundingRect(alpha)
+    if width == 0:
+        return
+    bounds = np.s_[y:y + height, x:x + width]
+    patch = source[bounds].astype(np.float32)
+    if shift:
+        columns = np.arange(x, x + width)
+        patch[:, :, 0] = source[y:y + height, np.maximum(0, columns - shift), 0]
+        patch[:, :, 2] = source[y:y + height, np.minimum(source.shape[1] - 1, columns + shift), 2]
+    if strength:
+        luminance = patch.max(axis=2, keepdims=True) / 255.0
+        patch = patch * (1.0 - strength) + strength * luminance * color
+    target = result[bounds]
+    mix = alpha[bounds][..., None].astype(np.float32) / 255.0
+    target[:] = np.rint(target + mix * (patch - target)).astype(np.uint8)
 
 
 class Sandevistan:
@@ -24,38 +71,25 @@ class Sandevistan:
 
     def apply(self, frame, history, roi, timestamp):
         current = frame[roi.slices]
-        available = [sample for sample in history if sample.timestamp < timestamp]
-        if not available:
+        samples = list(trail_samples(history, timestamp, self.config))
+        if len(samples) < 2:
             return current
 
-        total_weight = self.config.weights[0]
-        mixed = current.astype(np.float32) * total_weight
-        motion = np.zeros(current.shape[:2], dtype=np.uint8)
-        for delay, weight in zip(self.config.delays, self.config.weights[1:], strict=True):
-            if not available:
-                break
-            sample = min(available, key=lambda item: abs((timestamp - item.timestamp) - delay))
-            if abs((timestamp - sample.timestamp) - delay) > self.config.sample_tolerance:
-                continue
-            available = [item for item in available if item is not sample]
+        oldest = samples[0].frame[roi.slices]
+        middle = samples[len(samples) // 2].frame[roi.slices]
+        background = background_reference(current, oldest, middle)
+        current_alpha = foreground_opacity(current, background)
+        result = current.copy()
+        for sample in samples:
+            age = min(1.0, (timestamp - sample.timestamp) / self.config.duration)
+            position = age * (len(PALETTE_BGR) - 1)
+            left = int(position)
+            right = min(left + 1, len(PALETTE_BGR) - 1)
+            color = PALETTE_BGR[left] + (position - left) * (PALETTE_BGR[right] - PALETTE_BGR[left])
+            opacity = 0.22 + 0.53 * (1.0 - age)
             old = sample.frame[roi.slices]
-            mixed += old * np.float32(weight)
-            total_weight += weight
-            blue_delta, green_delta, red_delta = cv2.split(cv2.absdiff(current, old))
-            motion = cv2.max(motion, cv2.max(blue_delta, cv2.max(green_delta, red_delta)))
+            alpha = cv2.convertScaleAbs(foreground_opacity(old, background), alpha=opacity)
+            blend_silhouette(result, old, alpha, color, 0.36 * self.config.tint_strength, self.config.rgb_shift)
 
-        if total_weight == self.config.weights[0]:
-            return current
-        mixed /= total_weight
-        mask = np.clip((motion.astype(np.float32) - 9.0) / 45.0, 0.0, 1.0)
-        mask = cv2.GaussianBlur(mask, (3, 3), 0, borderType=cv2.BORDER_REPLICATE)[..., None]
-
-        width = current.shape[1]
-        columns = np.arange(width)
-        shift = self.config.rgb_shift
-        blue = mixed[:, np.clip(columns - shift, 0, width - 1), 0]
-        red = mixed[:, np.clip(columns + shift, 0, width - 1), 2]
-        channels = np.stack((blue, mixed[:, :, 1], red), axis=2)
-        gain = 1.0 + self.config.tint_strength * np.array((0.08, 0.15, -0.13), dtype=np.float32)
-        chromatic = np.clip(channels * gain, 0, 255)
-        return np.rint(current + mask * (chromatic - current)).astype(np.uint8)
+        blend_silhouette(result, current, current_alpha, None, 0, 0)
+        return result
