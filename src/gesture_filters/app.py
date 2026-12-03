@@ -11,6 +11,10 @@ from gesture_filters.camera import BACKENDS, open_capture, read_mirrored
 
 from gesture_filters.tracking import DEFAULT_MODEL, HandTracker, draw_landmarks
 
+from gesture_filters.config import GestureConfig
+from gesture_filters.gestures import recognize_rectangle
+from gesture_filters.roi import ROIController
+
 WINDOW = "Filtro Sandevistan"
 
 
@@ -30,6 +34,8 @@ def main() -> int:
         parser.error("--seconds debe ser positivo y finito.")
 
     source = args.camera if args.video is None else args.video
+    config = GestureConfig()
+    controller = ROIController(config)
     count = 0
     window_open = False
     try:
@@ -40,8 +46,12 @@ def main() -> int:
                 window_open = True
             while (frame := read_mirrored(capture, source)) is not None:
                 hands = tracker.detect(frame, monotonic())
+                candidate = recognize_rectangle(hands, frame.shape, config)
+                roi = controller.update(candidate, monotonic(), frame.shape)
                 if args.debug and not args.headless:
                     draw_landmarks(frame, hands)
+                    if roi is not None:
+                        cv2.rectangle(frame, (roi.x0, roi.y0), (roi.x1 - 1, roi.y1 - 1), (0, 225, 255), 1)
                 frame_size = frame.shape[:2]
                 count += 1
                 elapsed = monotonic() - start

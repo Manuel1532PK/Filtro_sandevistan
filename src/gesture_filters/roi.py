@@ -1,0 +1,87 @@
+"""Geometría y máquina de estados de la región de interés."""
+
+from dataclasses import dataclass
+from enum import Enum
+
+from gesture_filters.config import GestureConfig
+
+
+@dataclass(frozen=True)
+class ROI:
+    x0: int
+    y0: int
+    x1: int
+    y1: int
+
+    @classmethod
+    def from_corners(cls, first, second, frame_shape, min_size: int = 1) -> "ROI | None":
+        height, width = frame_shape[:2]
+        x0, x1 = sorted(round(float(point[0])) for point in (first, second))
+        y0, y1 = sorted(round(float(point[1])) for point in (first, second))
+        x0, x1 = max(0, x0), min(width, x1)
+        y0, y1 = max(0, y0), min(height, y1)
+        if x1 - x0 < min_size or y1 - y0 < min_size:
+            return None
+        return cls(x0, y0, x1, y1)
+
+    @property
+    def bounds(self) -> tuple[int, int, int, int]:
+        return self.x0, self.y0, self.x1, self.y1
+
+    @property
+    def slices(self) -> tuple[slice, slice]:
+        return slice(self.y0, self.y1), slice(self.x0, self.x1)
+
+
+class ROIState(Enum):
+    IDLE = "inactivo"
+    CANDIDATE = "candidato"
+    ACTIVE = "activo"
+    LOST = "perdido"
+
+
+class ROIController:
+    def __init__(self, config: GestureConfig) -> None:
+        self.config = config
+        self.reset()
+
+    def reset(self) -> None:
+        self.state = ROIState.IDLE
+        self.since = 0.0
+        self.anchor = None
+        self.smoothed = None
+
+    def update(self, candidate: ROI | None, timestamp: float, frame_shape) -> ROI | None:
+        if self.state is ROIState.LOST and timestamp >= self.since + self.config.loss_seconds:
+            self.reset()
+
+        if candidate is None:
+            if self.state is ROIState.ACTIVE:
+                self.state = ROIState.LOST
+                self.since = timestamp
+            elif self.state is ROIState.CANDIDATE:
+                self.reset()
+        elif self.state in (ROIState.IDLE, ROIState.CANDIDATE):
+            tolerance = max(1, self.config.stability_at_480p * min(frame_shape[:2]) / 480)
+            if self.anchor is None or any(
+                abs(current - initial) > tolerance
+                for current, initial in zip(candidate.bounds, self.anchor.bounds)
+            ):
+                self.anchor = candidate
+                self.state = ROIState.CANDIDATE
+                self.since = timestamp
+            if timestamp >= self.since + self.config.activation_seconds:
+                self.state = ROIState.ACTIVE
+                self.smoothed = candidate.bounds
+        else:
+            self.state = ROIState.ACTIVE
+            alpha = self.config.smoothing
+            self.smoothed = tuple(
+                previous + alpha * (current - previous)
+                for previous, current in zip(self.smoothed, candidate.bounds)
+            )
+
+        if self.smoothed is None:
+            return None
+        x0, y0, x1, y1 = self.smoothed
+        return ROI.from_corners((x0, y0), (x1, y1), frame_shape)
