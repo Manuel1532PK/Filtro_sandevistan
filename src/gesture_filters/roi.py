@@ -49,6 +49,7 @@ class ROIController:
         self.state = ROIState.IDLE
         self.since = 0.0
         self.anchor = None
+        self.selection: ROI | None = None
         self.smoothed = None
 
     def update(self, candidate: ROI | None, timestamp: float, frame_shape) -> ROI | None:
@@ -82,6 +83,8 @@ class ROIController:
             )
 
         if self.smoothed is None:
+            self.selection = candidate
             return None
         x0, y0, x1, y1 = self.smoothed
-        return ROI.from_corners((x0, y0), (x1, y1), frame_shape)
+        self.selection = ROI.from_corners((x0, y0), (x1, y1), frame_shape)
+        return self.selection

@@ -18,6 +18,7 @@ from gesture_filters.effects.sandevistan import TrailConfig
 from gesture_filters.gestures import recognize_rectangle
 from gesture_filters.metrics import FrameMetrics
 from gesture_filters.roi import ROIController
+from gesture_filters.selection import selection_image
 from gesture_filters.tracking import DEFAULT_MODEL, HandTracker, draw_landmarks
 
 WINDOW = "Filtro Sandevistan"
@@ -34,7 +35,7 @@ def parse_args(argv=None):
     parser.add_argument("--viewer-only", action="store_true", help="Mostrar solo la captura y los FPS.")
     parser.add_argument("--model", type=Path, default=DEFAULT_MODEL)
     parser.add_argument("--tracking-size", type=int, default=0, help="Lado mayor para detección, 0 usa la imagen completa.")
-    parser.add_argument("--debug", action="store_true", help="Mostrar puntos y contorno al iniciar.")
+    parser.add_argument("--debug", action="store_true", help="Mostrar puntos de las manos al iniciar.")
     parser.add_argument("--profile", action="store_true", help="Mostrar tiempos por etapa al terminar.")
     parser.add_argument("--gesture-log", type=Path, help="Crear un CSV de tiempos y coordenadas, sin imágenes.")
     parser.add_argument("--effect", choices=EFFECTS, default="sandevistan")
@@ -71,11 +72,9 @@ def video_timestamp(capture, previous: float, fps: float) -> float:
     return max(0.0, previous + 1.0 / fps)
 
 
-def debug_image(frame, hands, roi):
+def debug_image(frame, hands):
     display = frame.copy()
     draw_landmarks(display, hands)
-    if roi is not None:
-        cv2.rectangle(display, (roi.x0, roi.y0), (roi.x1 - 1, roi.y1 - 1), (0, 225, 255), 1)
     return display
 
 
@@ -126,6 +125,7 @@ def run_session(args, capture, source, tracker, log_file) -> None:
         crop = engine.patch(frame, roi, timestamp)
         effected = perf_counter()
         display = compose(frame, roi, crop, intensity=intensity, feather=args.feather)
+        display = selection_image(display, controller.selection, confirmed=roi is not None)
         composed = perf_counter()
 
         metrics.record(
@@ -136,7 +136,7 @@ def run_session(args, capture, source, tracker, log_file) -> None:
             bounds = roi.bounds if roi is not None else ("", "", "", "")
             log.writerow((f"{(timestamp - first_timestamp) * 1000:.1f}", controller.state.value, len(hands), *bounds))
         if not args.headless:
-            cv2.imshow(WINDOW, debug_image(display, hands, roi) if debug else display)
+            cv2.imshow(WINDOW, debug_image(display, hands) if debug else display)
             wait = 1
             if args.video is not None:
                 wait = max(1, round(1000 / source_fps - 1000 * (perf_counter() - before_capture)))
