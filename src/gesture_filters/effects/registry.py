@@ -3,6 +3,7 @@
 import cv2
 
 from gesture_filters.effects.base import Effect
+from gesture_filters.effects.sandevistan import Sandevistan, TrailConfig
 
 
 class Grayscale:
@@ -14,8 +15,11 @@ class Grayscale:
         pass
 
 
-EFFECTS = {"gris": Grayscale}
+EFFECTS = {"sandevistan": Sandevistan, "gris": Grayscale}
 
 
-def create_effect(name: str) -> Effect:
-    return EFFECTS[name]()
+def create_effect(name: str, trails: TrailConfig = TrailConfig()) -> Effect:
+    factory = EFFECTS[name]
+    if factory is Sandevistan:
+        return factory(trails)
+    return factory()
