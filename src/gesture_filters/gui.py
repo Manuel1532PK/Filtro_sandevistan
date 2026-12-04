@@ -1,0 +1,321 @@
+"""Ventana de escritorio para usar Filtro Sandevistan con el mouse."""
+
+from dataclasses import dataclass
+from math import isfinite
+from pathlib import Path
+from threading import Event, Lock, Thread
+from time import perf_counter
+import tkinter as tk
+from tkinter import filedialog, ttk
+
+import cv2
+
+from gesture_filters.camera import BACKENDS, open_capture, read_mirrored, video_timestamp
+from gesture_filters.config import GestureConfig
+from gesture_filters.effects.sandevistan import TrailConfig
+from gesture_filters.pipeline import FrameProcessor
+from gesture_filters.tracking import DEFAULT_MODEL, HandTracker
+
+TITLE = "Filtro Sandevistan"
+BG = "#101820"
+PANEL = "#1b2732"
+PREVIEW = "#0a1118"
+TEXT = "#f1f5f9"
+MUTED = "#b0bfcc"
+ACCENT = "#70e4cc"
+EFFECTS = {"Sandevistan": "sandevistan", "Escala de grises": "gris"}
+STATE_NAMES = {
+    "inactivo": "Esperando el gesto",
+    "candidato": "Confirmando la selección",
+    "activo": "Efecto activo",
+    "perdido": "Gesto perdido",
+}
+
+
+@dataclass(frozen=True)
+class Settings:
+    effect: str
+    intensity: float
+    duration: float
+    debug: bool
+
+
+class PreviewSession:
+    """Procesa una fuente en segundo plano y conserva solo el último resultado."""
+
+    def __init__(self, source: int | Path, backend: str, model: Path, settings: Settings) -> None:
+        self.source, self.backend, self.model = source, backend, model
+        self._settings = settings
+        self._message = "Abriendo cámara…" if isinstance(source, int) else "Abriendo video…"
+        self._latest = None
+        self._lock = Lock()
+        self._stop = Event()
+        self.thread = Thread(target=self._run, daemon=True)
+
+    def configure(self, settings: Settings) -> None:
+        with self._lock:
+            self._settings = settings
+
+    def stop(self) -> None:
+        self._stop.set()
+        with self._lock:
+            self._latest = None
+
+    def take_latest(self):
+        with self._lock:
+            frame, self._latest = self._latest, None
+            message = "Deteniendo…" if self._stop.is_set() and self.thread.is_alive() else self._message
+            return frame, message
+
+    def _run(self) -> None:
+        message = "Vista detenida."
+        try:
+            if self._stop.is_set():
+                return
+            with open_capture(self.source, self.backend) as capture, HandTracker(self.model) as tracker:
+                self._play(capture, tracker)
+                if not self._stop.is_set():
+                    message = "El video terminó."
+        except (OSError, ValueError, RuntimeError, cv2.error) as exc:
+            message = f"No se pudo mostrar la fuente. {exc}"
+        finally:
+            with self._lock:
+                self._message = message
+
+    def _play(self, capture, tracker) -> None:
+        processor = FrameProcessor(self._settings.effect, GestureConfig(), TrailConfig())
+        is_file = isinstance(self.source, Path)
+        fps = capture.get(cv2.CAP_PROP_FPS)
+        fps = fps if isfinite(fps) and fps > 0 else 30.0
+        start = perf_counter()
+        previous = -1.0
+        while not self._stop.is_set():
+            before_capture = perf_counter()
+            frame = read_mirrored(capture, self.source)
+            if frame is None:
+                if not processor.metrics.frames:
+                    raise RuntimeError("El video no entregó imágenes.")
+                return
+            captured = perf_counter()
+            timestamp = video_timestamp(capture, previous, fps) if is_file else captured
+            previous = timestamp
+            with self._lock:
+                settings = self._settings
+            processor.select(settings.effect, TrailConfig(duration=settings.duration))
+            result = processor.process(frame, timestamp, tracker, before_capture, captured, settings.intensity)
+            display = result.preview(settings.debug)
+            state = STATE_NAMES[processor.controller.state.value]
+            rate = processor.metrics.frames / (perf_counter() - start)
+            with self._lock:
+                if self._stop.is_set():
+                    return
+                self._latest = display
+                self._message = f"{state}  ·  {rate:.0f} FPS"
+            if is_file:
+                self._stop.wait(max(0.0, 1.0 / fps - (perf_counter() - before_capture)))
+
+
+class DesktopApp:
+    def __init__(self, root: tk.Tk, model: Path = DEFAULT_MODEL) -> None:
+        self.root, self.model = root, model
+        self.session = None
+        self.closing = False
+        self.photo = None
+        self.effect = tk.StringVar(root, "Sandevistan")
+        self.intensity = tk.DoubleVar(root, 100.0)
+        self.intensity_label = tk.StringVar(root, "Intensidad · 100 %")
+        self.duration = tk.StringVar(root, "850")
+        self.debug = tk.BooleanVar(root, False)
+        self.camera = tk.StringVar(root, "0")
+        self.backend = tk.StringVar(root, next(iter(BACKENDS)))
+        self.status = tk.StringVar(root, "Selecciona una cámara o abre un video local.")
+        self.source_label = tk.StringVar(root, "Vista previa")
+
+        root.title(TITLE)
+        root.geometry("1080x660")
+        root.minsize(820, 570)
+        root.configure(background=BG)
+        root.protocol("WM_DELETE_WINDOW", self.close)
+        self._style()
+        self._layout()
+        for control in (self.effect, self.intensity, self.duration, self.debug):
+            control.trace_add("write", self.apply_settings)
+        root.after(25, self._poll)
+
+    def _style(self) -> None:
+        style = ttk.Style(self.root)
+        style.theme_use("clam")
+        style.configure(".", font=("Segoe UI", 10), background=PANEL, foreground=TEXT)
+        style.configure("TButton", padding=(12, 8), background="#293a49", borderwidth=0)
+        style.map("TButton", background=[("active", "#364c5d")], foreground=[("disabled", MUTED)])
+        style.configure("Primary.TButton", background=ACCENT, foreground="#0c2a25", font=("Segoe UI Semibold", 10))
+        style.map("Primary.TButton", background=[("disabled", "#375956"), ("active", "#a0f2df")])
+        style.configure("TCombobox", fieldbackground="#293a49", arrowcolor=TEXT, padding=4)
+        style.map("TCombobox", fieldbackground=[("readonly", "#293a49")],
+                  foreground=[("readonly", TEXT)], selectforeground=[("readonly", TEXT)],
+                  selectbackground=[("readonly", "#293a49")])
+        style.configure("TSpinbox", fieldbackground="#293a49", arrowcolor=TEXT, padding=3)
+        style.configure("Horizontal.TScale", troughcolor="#375062", background=ACCENT)
+        style.configure("TCheckbutton", indicatorcolor="#293a49", padding=(0, 4))
+        style.map("TCheckbutton", indicatorcolor=[("selected", ACCENT)], background=[("active", PANEL)])
+        style.configure("TSeparator", background="#344653")
+
+    def _layout(self) -> None:
+        header = tk.Frame(self.root, bg=BG)
+        header.pack(fill="x", padx=24, pady=(16, 12))
+        tk.Label(header, text=TITLE, font=("Segoe UI Semibold", 23), fg=TEXT, bg=BG).pack(anchor="w")
+        tk.Label(header, text="Forma dos L invertidas con las manos para delimitar el efecto.",
+                 font=("Segoe UI", 10), bg=BG, fg=MUTED).pack(anchor="w")
+
+        content = tk.Frame(self.root, bg=BG)
+        content.pack(fill="both", expand=True, padx=24, pady=(0, 16))
+        content.columnconfigure(0, weight=1)
+        content.rowconfigure(0, weight=1)
+        view = tk.Frame(content, bg=PREVIEW)
+        view.grid(row=0, column=0, sticky="nsew", padx=(0, 14))
+        tk.Label(view, textvariable=self.source_label, font=("Segoe UI Semibold", 10),
+                 fg=MUTED, bg=PREVIEW, anchor="w").pack(fill="x", padx=14, pady=(10, 3))
+        self.canvas = tk.Canvas(view, bg=PREVIEW, highlightthickness=0)
+        self.canvas.pack(fill="both", expand=True)
+        self.image_item = self.canvas.create_image(0, 0, anchor="center")
+        self.placeholder = self.canvas.create_text(0, 0, text="Vista previa detenida",
+                                                   font=("Segoe UI", 13), fill=MUTED)
+        self.canvas.bind("<Configure>", self._center_preview)
+        tk.Label(view, textvariable=self.status, font=("Segoe UI", 10), fg=TEXT, bg=PREVIEW,
+                 wraplength=460, anchor="w", justify="left").pack(fill="x", padx=14, pady=(4, 10))
+
+        sidebar = tk.Frame(content, bg=PANEL, padx=16, pady=12)
+        sidebar.grid(row=0, column=1, sticky="nsew")
+        sidebar.columnconfigure((0, 1), weight=1, minsize=111)
+        ttk.Label(sidebar, text="Fuente", font=("Segoe UI Semibold", 13)).grid(
+            row=0, column=0, columnspan=2, sticky="w", pady=(0, 9))
+        self.start_button = ttk.Button(sidebar, text="Iniciar cámara", style="Primary.TButton", command=self.open_camera)
+        self.start_button.grid(row=1, column=0, columnspan=2, sticky="ew")
+        self.video_button = ttk.Button(sidebar, text="Abrir video…", command=self.open_video)
+        self.video_button.grid(row=2, column=0, columnspan=2, sticky="ew", pady=6)
+        self.stop_button = ttk.Button(sidebar, text="Detener", command=self.stop, state="disabled")
+        self.stop_button.grid(row=3, column=0, columnspan=2, sticky="ew")
+        ttk.Label(sidebar, text="Número de cámara").grid(row=4, column=0, sticky="w", pady=(9, 2))
+        ttk.Label(sidebar, text="Backend").grid(row=4, column=1, sticky="w", padx=(7, 0), pady=(9, 2))
+        self.camera_input = ttk.Spinbox(sidebar, from_=0, to=99, textvariable=self.camera, width=4)
+        self.camera_input.grid(row=5, column=0, sticky="ew")
+        self.backend_input = ttk.Combobox(sidebar, textvariable=self.backend, values=tuple(BACKENDS), state="readonly", width=7)
+        self.backend_input.grid(row=5, column=1, sticky="ew", padx=(7, 0))
+
+        ttk.Separator(sidebar).grid(row=6, column=0, columnspan=2, sticky="ew", pady=13)
+        ttk.Label(sidebar, text="Efecto", font=("Segoe UI Semibold", 13)).grid(row=7, column=0, columnspan=2, sticky="w")
+        ttk.Combobox(sidebar, textvariable=self.effect, values=tuple(EFFECTS), state="readonly").grid(
+            row=8, column=0, columnspan=2, sticky="ew", pady=(6, 8))
+        ttk.Label(sidebar, textvariable=self.intensity_label).grid(row=9, column=0, columnspan=2, sticky="w")
+        ttk.Scale(sidebar, from_=0, to=100, variable=self.intensity).grid(
+            row=10, column=0, columnspan=2, sticky="ew", pady=(3, 8))
+        ttk.Label(sidebar, text="Estela (ms)").grid(row=11, column=0, sticky="w")
+        self.trail_input = ttk.Combobox(sidebar, textvariable=self.duration, values=("700", "850", "1000"),
+                                        state="readonly", width=7)
+        self.trail_input.grid(row=11, column=1, sticky="ew", padx=(7, 0))
+        ttk.Checkbutton(sidebar, text="Mostrar puntos de las manos", variable=self.debug).grid(
+            row=12, column=0, columnspan=2, sticky="w", pady=(6, 0))
+
+    def _center_preview(self, event) -> None:
+        center = (event.width / 2, event.height / 2)
+        self.canvas.coords(self.image_item, *center)
+        self.canvas.coords(self.placeholder, *center)
+
+    def settings(self) -> Settings:
+        return Settings(EFFECTS[self.effect.get()], self.intensity.get() / 100,
+                        float(self.duration.get()) / 1000, self.debug.get())
+
+    def apply_settings(self, *_unused) -> None:
+        self.intensity_label.set(f"Intensidad · {self.intensity.get():.0f} %")
+        self.trail_input.configure(state="readonly" if self.effect.get() == "Sandevistan" else "disabled")
+        if self.session is not None:
+            self.session.configure(self.settings())
+
+    def open_camera(self) -> None:
+        try:
+            camera = int(self.camera.get())
+            if not 0 <= camera <= 99:
+                raise ValueError
+        except ValueError:
+            self.status.set("Indica un número de cámara entre 0 y 99.")
+            return
+        self.start(camera)
+
+    def open_video(self) -> None:
+        selected = filedialog.askopenfilename(
+            parent=self.root, title="Abrir video",
+            filetypes=[("Videos", "*.mp4 *.avi *.mov *.mkv *.webm *.m4v"), ("Todos los archivos", "*.*")],
+        )
+        if selected:
+            self.start(Path(selected))
+
+    def start(self, source: int | Path) -> None:
+        if self.session is not None or self.closing:
+            return
+        self._clear_preview()
+        self.source_label.set(f"Cámara {source}" if isinstance(source, int) else source.name)
+        self.session = PreviewSession(source, self.backend.get(), self.model, self.settings())
+        self.session.thread.start()
+        self._buttons(running=True)
+
+    def _buttons(self, *, running: bool) -> None:
+        source_state = "disabled" if running else "normal"
+        self.start_button.configure(state=source_state)
+        self.video_button.configure(state=source_state)
+        self.stop_button.configure(state="normal" if running else "disabled")
+        self.camera_input.configure(state=source_state)
+        self.backend_input.configure(state="disabled" if running else "readonly")
+
+    def _show_frame(self, frame) -> None:
+        height, width = frame.shape[:2]
+        scale = min(self.canvas.winfo_width() / width, self.canvas.winfo_height() / height)
+        size = (max(1, round(width * scale)), max(1, round(height * scale)))
+        interpolation = cv2.INTER_AREA if scale < 1 else cv2.INTER_LINEAR
+        resized = cv2.resize(frame, size, interpolation=interpolation)
+        ok, ppm = cv2.imencode(".ppm", resized)
+        if ok:
+            self.photo = tk.PhotoImage(master=self.root, data=ppm.tobytes(), format="PPM")
+            self.canvas.itemconfigure(self.image_item, image=self.photo)
+            self.canvas.itemconfigure(self.placeholder, state="hidden")
+
+    def _clear_preview(self) -> None:
+        self.canvas.itemconfigure(self.image_item, image="")
+        self.canvas.itemconfigure(self.placeholder, state="normal")
+        self.photo = None
+
+    def _poll(self) -> None:
+        if self.session is not None:
+            finished = not self.session.thread.is_alive()
+            frame, message = self.session.take_latest()
+            self.status.set(message)
+            if frame is not None and not self.closing:
+                self._show_frame(frame)
+            if finished:
+                self.session = None
+                self._buttons(running=False)
+        if self.closing and self.session is None:
+            self.root.destroy()
+            return
+        self.root.after(25, self._poll)
+
+    def stop(self) -> None:
+        if self.session is not None:
+            self.session.stop()
+            self._clear_preview()
+            self.stop_button.configure(state="disabled")
+
+    def close(self) -> None:
+        self.closing = True
+        self.stop()
+
+
+def main() -> int:
+    cv2.setNumThreads(1)
+    root = tk.Tk()
+    DesktopApp(root)
+    root.mainloop()
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

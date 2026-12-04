@@ -1,6 +1,7 @@
 """Apertura, lectura y liberación de una fuente local de imágenes."""
 
 from contextlib import contextmanager
+from math import isfinite
 from pathlib import Path
 from typing import Iterator
 
@@ -42,3 +43,10 @@ def read_mirrored(capture: cv2.VideoCapture, source: int | Path) -> np.ndarray |
     if isinstance(source, int):
         raise RuntimeError("La cámara dejó de entregar imágenes.")
     return None
+
+
+def video_timestamp(capture, previous: float, fps: float) -> float:
+    position = capture.get(cv2.CAP_PROP_POS_MSEC) / 1000.0
+    if isfinite(position) and position > previous:
+        return position
+    return max(0.0, previous + 1.0 / fps)

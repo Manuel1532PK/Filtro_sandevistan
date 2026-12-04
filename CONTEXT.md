@@ -4,6 +4,8 @@ Actualizado el 4 de diciembre de 2026.
 
 La base implementada está en el commit `d3d2c4d`. El usuario indicó que le gusta la selección con cuadrícula y pidió que se quede fija, que admita gestos menos exactos y que cubra un área mayor. También pidió un fondo verde dentro del cuadro y una estela de 20 fotogramas históricos. Las fases 11 a 13 del [plan](plan.md) detallan los cambios.
 
+La ventana de escritorio se abre con el lanzador `Iniciar Filtro Sandevistan.cmd`. La ventana y la consola comparten el procesamiento de vídeo en `src/gesture_filters/pipeline.py`.
+
 ## Próxima tarea
 
 Implementar la fase 11. Mostrar la cuadrícula durante la vista previa y fijar la región al confirmar las dos L. El cuadro permanece al soltar las manos. La tecla `R` y el aumento inicial de 25 % son propuestas para validar. Se conserva la forma rectangular del marco actual, con ancho y alto libres. Después, implementar el fondo verde y las 20 siluetas históricas de la fase 12.

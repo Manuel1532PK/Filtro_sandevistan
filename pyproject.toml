@@ -20,6 +20,9 @@ dev = ["pytest==8.4.2", "pillow==13.0.0"]
 sandevistan = "gesture_filters.app:main"
 sandevistan-probe = "gesture_filters.probe:main"
 
+[project.gui-scripts]
+sandevistan-gui = "gesture_filters.gui:main"
+
 [tool.setuptools.packages.find]
 where = ["src"]
 

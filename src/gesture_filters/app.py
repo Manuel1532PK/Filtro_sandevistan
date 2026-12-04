@@ -9,17 +9,12 @@ from time import perf_counter
 
 import cv2
 
-from gesture_filters.camera import BACKENDS, open_capture, read_mirrored
-from gesture_filters.compositor import compose
+from gesture_filters.camera import BACKENDS, open_capture, read_mirrored, video_timestamp
 from gesture_filters.config import GestureConfig
-from gesture_filters.effects.engine import EffectEngine
 from gesture_filters.effects.registry import EFFECTS
 from gesture_filters.effects.sandevistan import TrailConfig
-from gesture_filters.gestures import recognize_rectangle
-from gesture_filters.metrics import FrameMetrics
-from gesture_filters.roi import ROIController
-from gesture_filters.selection import selection_image
-from gesture_filters.tracking import DEFAULT_MODEL, HandTracker, draw_landmarks
+from gesture_filters.pipeline import FrameProcessor
+from gesture_filters.tracking import DEFAULT_MODEL, HandTracker
 
 WINDOW = "Filtro Sandevistan"
 LOG_FIELDS = ("t_ms", "estado", "manos", "x0", "y0", "x1", "y1")
@@ -68,19 +63,6 @@ def parse_args(argv=None):
     return parser, args
 
 
-def video_timestamp(capture, previous: float, fps: float) -> float:
-    position = capture.get(cv2.CAP_PROP_POS_MSEC) / 1000.0
-    if isfinite(position) and position > previous:
-        return position
-    return max(0.0, previous + 1.0 / fps)
-
-
-def debug_image(frame, hands):
-    display = frame.copy()
-    draw_landmarks(display, hands)
-    return display
-
-
 def run_session(args, capture, source, tracker, log_file) -> None:
     config = GestureConfig(
         min_size_at_480p=args.min_roi,
@@ -88,10 +70,9 @@ def run_session(args, capture, source, tracker, log_file) -> None:
         loss_seconds=args.loss_ms / 1000,
         smoothing=args.smoothing,
     )
-    controller = ROIController(config)
     trails = TrailConfig(duration=args.trail_ms / 1000, rgb_shift=args.rgb_shift, tint_strength=args.tint)
-    engine = EffectEngine(args.effect, trails)
-    metrics = FrameMetrics()
+    processor = FrameProcessor(args.effect, config, trails, args.feather)
+    metrics = processor.metrics
     source_fps = capture.get(cv2.CAP_PROP_FPS)
     if not isfinite(source_fps) or source_fps <= 0:
         source_fps = 30.0
@@ -101,7 +82,6 @@ def run_session(args, capture, source, tracker, log_file) -> None:
         log.writerow(LOG_FIELDS)
 
     intensity, debug = args.intensity, args.debug
-    last_shape = None
     first_timestamp = None
     last_timestamp = -1.0
     last_title = 0.0
@@ -117,29 +97,14 @@ def run_session(args, capture, source, tracker, log_file) -> None:
             first_timestamp = timestamp
         last_timestamp = timestamp
 
-        hands = [] if tracker is None else tracker.detect(frame, timestamp)
-        detected = perf_counter()
-        if frame.shape != last_shape:
-            controller.reset()
-            last_shape = frame.shape
-        candidate = recognize_rectangle(hands, frame.shape, config)
-        roi = controller.update(candidate, timestamp, frame.shape)
-        recognized = perf_counter()
-        crop = engine.patch(frame, roi, timestamp)
-        effected = perf_counter()
-        display = compose(frame, roi, crop, intensity=intensity, feather=args.feather)
-        display = selection_image(display, controller.selection, confirmed=roi is not None)
+        result = processor.process(frame, timestamp, tracker, before_capture, captured, intensity)
         composed = perf_counter()
 
-        metrics.record(
-            (before_capture, captured, detected, recognized, effected, composed),
-            active=roi is not None, two_hands=len(hands) == 2,
-        )
         if log is not None:
-            bounds = roi.bounds if roi is not None else ("", "", "", "")
-            log.writerow((f"{(timestamp - first_timestamp) * 1000:.1f}", controller.state.value, len(hands), *bounds))
+            bounds = result.region.bounds if result.region is not None else ("", "", "", "")
+            log.writerow((f"{(timestamp - first_timestamp) * 1000:.1f}", processor.controller.state.value, len(result.hands), *bounds))
         if not args.headless:
-            cv2.imshow(WINDOW, debug_image(display, hands) if debug else display)
+            cv2.imshow(WINDOW, result.preview(debug))
             wait = 1
             if args.video is not None:
                 wait = max(1, round(1000 / source_fps - 1000 * (perf_counter() - before_capture)))
@@ -148,9 +113,9 @@ def run_session(args, capture, source, tracker, log_file) -> None:
                 break
             if not args.viewer_only:
                 if key == ord("1"):
-                    engine.select("sandevistan")
+                    processor.select("sandevistan")
                 elif key == ord("2"):
-                    engine.select("gris")
+                    processor.select("gris")
                 elif key in (ord("+"), ord("=")):
                     intensity = round(min(1.0, intensity + 0.1), 2)
                 elif key in (ord("-"), ord("_")):
@@ -161,7 +126,7 @@ def run_session(args, capture, source, tracker, log_file) -> None:
                 fps = metrics.frames / (composed - start)
                 status = f"{WINDOW} | {fps:.1f} FPS"
                 if not args.viewer_only:
-                    status += f" | {engine.name} {intensity:.0%} | {controller.state.value}"
+                    status += f" | {processor.engine.name} {intensity:.0%} | {processor.controller.state.value}"
                 cv2.setWindowTitle(WINDOW, status)
                 last_title = composed
         if args.seconds is not None and perf_counter() - start >= args.seconds:
@@ -170,7 +135,7 @@ def run_session(args, capture, source, tracker, log_file) -> None:
     if metrics.frames == 0:
         raise RuntimeError("La fuente de video no entregó imágenes.")
     elapsed = perf_counter() - start
-    height, width = last_shape[:2]
+    height, width = processor.shape[:2]
     print(f"{width}x{height}, {metrics.frames} frames en {elapsed:.2f} s, {metrics.frames / elapsed:.2f} FPS.")
     if not args.viewer_only:
         print(f"Dos manos en {metrics.two_hands} frames. Región activa en {metrics.active}.")

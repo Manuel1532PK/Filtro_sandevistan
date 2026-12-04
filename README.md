@@ -4,7 +4,7 @@ Aplicación local de escritorio. Forma un rectángulo con las puntas de los índ
 
 ## Instalación en Windows x64
 
-Si ya tienes el entorno `.venv` en esta carpeta, puedes ir a **Ejecutar**. Para una instalación nueva, usa Python 3.11 desde la raíz del repositorio:
+Si ya tienes el entorno `.venv` en esta carpeta, puedes ir a **Ejecutar**. Para una instalación nueva, usa Python 3.11 con el componente Tcl/Tk incluido. Abre una consola en la raíz del repositorio para la instalación inicial:
 
 ```powershell
 py -3.11 -m venv .venv
@@ -16,7 +16,13 @@ Get-FileHash -LiteralPath 'assets/hand_landmarker.task'
 
 Si tu instalación carece de `py`, usa la ruta completa de Python 3.11 con `-m venv .venv`. Comprueba el hash del modelo en [assets/README.md](assets/README.md).
 
-## Ejecutar
+## Abrir con doble clic
+
+En el Explorador de archivos, abre `Iniciar Filtro Sandevistan.cmd` desde la carpeta del proyecto. Pulsa **Iniciar cámara** o **Abrir video**. Selecciona el efecto, la intensidad o la duración desde la ventana. **Detener** libera la cámara y limpia la vista previa.
+
+Si tu instalación de Python carece de Tkinter, usa **Modificar** en el instalador oficial de Python y añade el componente Tcl/Tk.
+
+## Ejecutar desde PowerShell
 
 ```powershell
 Set-Location -LiteralPath 'C:\Users\major\OneDrive\Documentos\manuel\GIT\Filtro_Sandevistan'
