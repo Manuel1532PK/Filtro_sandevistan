@@ -52,14 +52,16 @@ class FrameProcessor:
         self.controller.clear()
         self.engine.reset()
 
-    def process(self, frame, timestamp, tracker, before_capture, captured, intensity) -> ProcessedFrame:
+    def process(
+        self, frame, timestamp, tracker, before_capture, captured, intensity, *, effect_seconds=None
+    ) -> ProcessedFrame:
         hands = [] if tracker is None else tracker.detect(frame, timestamp)
         detected = perf_counter()
         if frame.shape != self.shape:
             self.controller.reset()
             self.shape = frame.shape
         candidate = recognize_rectangle(hands, frame.shape, self.config)
-        region = self.controller.update(candidate, timestamp, frame.shape)
+        region = self.controller.update(candidate, timestamp, frame.shape, effect_seconds=effect_seconds)
         recognized = perf_counter()
         foreground = None
         if region is not None and self.segmenter is not None and self.engine.name == "sandevistan":

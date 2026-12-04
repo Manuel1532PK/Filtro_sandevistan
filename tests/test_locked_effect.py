@@ -1,16 +1,16 @@
+from dataclasses import replace
 from time import perf_counter
 
 import numpy as np
 import pytest
 
 from gesture_filters.config import GestureConfig
-from gesture_filters.effects.green import LIVE_TRAILS
-from gesture_filters.effects.sandevistan import trail_samples
+from gesture_filters.effects.green import GreenTrail, LIVE_TRAILS
 from gesture_filters.pipeline import FrameProcessor
 from gesture_filters.roi import ROI, ROIController, ROIState
 
 
-def test_fixed_selection_freezes_for_five_seconds_and_waits_for_release_after_reset():
+def test_fixed_selection_uses_the_selected_duration_and_rearms_after_release():
     frame_shape = (240, 320, 3)
     controller = ROIController(GestureConfig(lock_seconds=5.0, expansion=1.25))
     first = ROI(12, 20, 180, 180)
@@ -18,18 +18,18 @@ def test_fixed_selection_freezes_for_five_seconds_and_waits_for_release_after_re
     expanded = ROI(0, 0, 201, 200)
     assert controller.update(first, 0.0, frame_shape) is None
     assert controller.selection == expanded
-    assert controller.update(first, 0.35, frame_shape) == expanded
-    assert controller.update(other, 2.0, frame_shape) == expanded
-    assert controller.update(None, 5.349, frame_shape) == expanded
-    assert controller.update(other, 5.35, frame_shape) is None
+    assert controller.update(first, 0.35, frame_shape, effect_seconds=9) == expanded
+    assert controller.update(other, 2.0, frame_shape, effect_seconds=3) == expanded
+    assert controller.update(None, 9.349, frame_shape) == expanded
+    assert controller.update(other, 9.35, frame_shape) is None
     assert controller.selection == expanded
     assert controller.state == ROIState.FINISHED
     controller.clear()
-    assert controller.update(other, 5.4, frame_shape) is None
+    assert controller.update(other, 9.4, frame_shape) is None
     assert controller.selection is None
-    controller.update(None, 5.5, frame_shape)
-    assert controller.update(other, 5.6, frame_shape) is None
-    assert controller.update(other, 6.0, frame_shape) == other.expanded(1.25, frame_shape)
+    controller.update(None, 9.5, frame_shape)
+    assert controller.update(other, 9.6, frame_shape) is None
+    assert controller.update(other, 10.0, frame_shape) == other.expanded(1.25, frame_shape)
 
 
 class SyntheticMask:
@@ -37,46 +37,66 @@ class SyntheticMask:
         return np.where(frame[:, :, 2] > 180, 255, 0).astype(np.uint8)
 
 
-def make_frame(timestamp):
-    current = np.full((160, 240, 3), (29, 33, 60), dtype=np.uint8)
-    x = 10 + round(timestamp * 105)
-    current[45:100, x:x + 16] = (82, 174, 246)
-    return current
+def make_frame():
+    frame = np.full((160, 240, 3), (29, 33, 60), dtype=np.uint8)
+    frame[25:145, 90:107] = (115, 103, 76)
+    return frame
 
 
+def test_single_silhouette_is_visible_until_its_fifth_second():
+    trail = GreenTrail(replace(LIVE_TRAILS, copies=1))
+    region = ROI(0, 0, 240, 160)
+    background = make_frame()
+    pose = background.copy()
+    pose[42:90, 46:68] = (42, 116, 227)
+    person = SyntheticMask()
+    first = trail.render(pose, person.mask(pose), region, 0.0)
+    np.testing.assert_array_equal(first[65, 55], pose[65, 55])
+    before = trail.render(background, person.mask(background), region, 4.99)
+    after = trail.render(background, person.mask(background), region, 5.0)
+    assert not np.array_equal(before[65, 55], after[65, 55])
+    fresh = GreenTrail(trail.config).render(background, person.mask(background), region, 5.0)
+    np.testing.assert_array_equal(after, fresh)
+    assert not trail.history
+    # El objeto del fondo sigue visible y la iluminación añade verde.
+    assert after[85, 98, 0] > after[85, 80, 0] + 30
+    assert after[85, 80, 1] > background[85, 80, 1] + 40
+
+
+@pytest.mark.parametrize("copies", [7, 20])
 @pytest.mark.parametrize("cadence", [(1 / 20,), (1 / 30,), (0.029, 0.034, 0.038)])
-def test_green_background_frozen_figure_and_twenty_distinct_frames(monkeypatch, cadence):
+def test_requested_number_of_poses_stays_bounded_at_variable_fps(cadence, copies):
+    trail = GreenTrail(replace(LIVE_TRAILS, copies=copies))
     region = ROI(0, 8, 220, 152)
+    frame = make_frame()
+    frame[45:95, 30:46] = (82, 174, 246)
+    mask = SyntheticMask().mask(frame)
+    timestamp = 0.0
+    largest = 0
+    for index in range(210):
+        trail.render(frame, mask, region, timestamp)
+        timestamps = [sample.timestamp for sample in trail.history]
+        assert all(0 <= timestamp - stamp < 5 for stamp in timestamps)
+        assert len(timestamps) <= copies
+        assert len(timestamps) == len(set(timestamps))
+        largest = max(largest, len(timestamps))
+        timestamp += cadence[index % len(cadence)]
+    assert largest == copies
+
+
+def test_pipeline_keeps_outside_clear_and_releases_history_when_timer_ends(monkeypatch):
+    region = ROI(10, 10, 150, 150)
     monkeypatch.setattr("gesture_filters.pipeline.recognize_rectangle", lambda *_: region)
     processor = FrameProcessor("sandevistan", GestureConfig(activation_seconds=0, lock_seconds=5),
                                LIVE_TRAILS, feather=0, segmenter=SyntheticMask())
     start = perf_counter()
-    timestamp = 0.0
-    for i in range(45):
-        frame = make_frame(min(timestamp, 1.5))
-        result = processor.process(frame, timestamp, None, start, perf_counter(), 1.0)
-        timestamp += cadence[i % len(cadence)]
-
-    samples = list(trail_samples(processor.engine.green.history, timestamp - cadence[(i) % len(cadence)], LIVE_TRAILS))
-    assert len(samples) == 20
-    assert len({sample.timestamp for sample in samples}) == 20
-    np.testing.assert_array_equal(result.image[:, 220:], frame[:, 220:])
-    np.testing.assert_array_equal(result.image[70, 175], frame[70, 175])
-    assert result.image[20, 40, 1] > 175
-    assert not np.array_equal(result.image[65, 60], result.image[20, 60])
-
-    processor.clear_selection()
-    assert not processor.engine.green.history
-
-
-def test_pipeline_clears_history_once_the_timer_expires(monkeypatch):
-    monkeypatch.setattr("gesture_filters.pipeline.recognize_rectangle", lambda *_: ROI(10, 10, 150, 150))
-    processor = FrameProcessor("sandevistan", GestureConfig(activation_seconds=0, lock_seconds=5),
-                               LIVE_TRAILS, feather=0, segmenter=SyntheticMask())
-    start = perf_counter()
-    before = make_frame(0.0)
-    assert processor.process(before, 0.0, None, start, perf_counter(), 1.0).region is not None
+    frame = make_frame()
+    frame[45:95, 30:46] = (82, 174, 246)
+    result = processor.process(frame, 0.0, None, start, perf_counter(), 1.0, effect_seconds=10)
+    assert result.region == region
+    np.testing.assert_array_equal(result.image[:, 150:], frame[:, 150:])
     assert processor.engine.green.history
-    assert processor.process(before, 5.0, None, start, perf_counter(), 1.0).region is None
+    assert processor.process(frame, 5.0, None, start, perf_counter(), 1.0).region == region
+    assert processor.process(frame, 10.0, None, start, perf_counter(), 1.0).region is None
     assert not processor.engine.green.history
     assert processor.controller.selection is not None

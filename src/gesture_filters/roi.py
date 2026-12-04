@@ -73,7 +73,9 @@ class ROIController:
     def remaining(self, timestamp: float) -> float:
         return max(0.0, self.locked_until - timestamp) if self.locked_until is not None else 0.0
 
-    def update(self, candidate: ROI | None, timestamp: float, frame_shape) -> ROI | None:
+    def update(
+        self, candidate: ROI | None, timestamp: float, frame_shape, *, effect_seconds: float | None = None
+    ) -> ROI | None:
         if self.waiting_release:
             if candidate is None:
                 self.waiting_release = False
@@ -109,8 +111,9 @@ class ROIController:
             if timestamp >= self.since + self.config.activation_seconds:
                 self.state = ROIState.ACTIVE
                 self.smoothed = candidate.bounds
-                if self.config.lock_seconds is not None:
-                    self.locked_until = timestamp + self.config.lock_seconds
+                lock_seconds = self.config.lock_seconds if effect_seconds is None else effect_seconds
+                if lock_seconds is not None:
+                    self.locked_until = timestamp + lock_seconds
         else:
             self.state = ROIState.ACTIVE
             alpha = self.config.smoothing

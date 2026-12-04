@@ -65,3 +65,10 @@ El 3 de diciembre de 2026, el usuario informó que probó el MVP con la webcam y
 - En una foto de prueba de MediaPipe, el segmentador mantuvo una figura quieta. La máscara clasificó el 49,6 % de la imagen con opacidad de primer plano ≥245 y el 47,4 % con opacidad de fondo ≤10. Son proporciones de la máscara y no una medición de precisión.
 - En una secuencia a 640 × 480 de 175 fotogramas, se ejecutaron los modelos de manos y de primer plano y se inyectó el gesto inicial. La región quedó activa durante 150 fotogramas a 30 FPS nominales de la secuencia, equivalentes a 5 s. Se alcanzaron 20 siluetas y se midieron 27,77 FPS de proceso y 46,84 ms p95 mientras el efecto estaba activo. Quedan pendientes las mediciones sostenidas y las activaciones accidentales con webcam.
 - La demostración sintética destaca el degradado verde a turquesa, la figura presente por delante de las copias y la desaparición de la estela al finalizar la cuenta. Revisar contornos de manos y cabello con oclusiones y poca luz en el PC del usuario.
+
+
+## Duración y cantidad configurables
+
+- Pasaron 29 pruebas automatizadas. Se comprobó un temporizador de nueve segundos, el vencimiento de una silueta justo al quinto segundo, los límites de 7 y 20 copias con distintos FPS y el fondo original visible dentro del marco.
+- La interfaz se verificó con un video local. Se cambiaron la duración y la cantidad desde la ventana, se comprobó el estado de los controles y se detuvo la reproducción.
+- La demostración usa ocho segundos de efecto y doce siluetas. Los detalles de la estantería y la planta siguen visibles bajo el verde. Queda pendiente verificar con webcam escenas reales de alto contraste, figuras parcialmente ocultas y rendimiento sostenido con 20 siluetas.

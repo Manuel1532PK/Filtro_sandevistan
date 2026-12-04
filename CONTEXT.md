@@ -2,18 +2,17 @@
 
 Actualizado el 4 de diciembre de 2026.
 
-La aplicación se abre con `Iniciar Filtro Sandevistan.cmd` o con el acceso directo existente. La ventana y la consola comparten el procesamiento en `src/gesture_filters/pipeline.py`.
+La aplicación se abre con `Iniciar Filtro Sandevistan.cmd` o con el acceso directo existente. La ventana y la consola comparten el procesamiento en `src/gesture_filters/pipeline.py`. El repositorio remoto es [Filtro Sandevistan en GitHub](https://github.com/Manuel1532PK/Filtro_sandevistan).
 
-## Cómo funciona ahora
+## Uso actual
 
-1. Al reconocer dos L invertidas aparece una cuadrícula. El marco amplía su ancho y su alto un 25 %, dentro de los límites de la imagen.
-2. Al confirmar el gesto, se fijan las cuatro coordenadas. El efecto dura cinco segundos y se desvanece al final, aunque se retiren las manos. La estela usa otra ventana, de 1.200 ms por defecto, para mezclar hasta 20 fotogramas anteriores.
-3. La figura actual aparece nítida sobre un degradado verde a turquesa. Las poses anteriores conservan su forma con una progresión de tonos cálidos, magenta, azul y cian.
-4. Al terminar el efecto, el marco sigue fijo. El botón **Redefinir cuadro** o la tecla **R** libera la selección y borra el historial. Si aún se mantiene el gesto anterior, hay que soltarlo antes de definir otro.
+1. En la ventana, elige **Duración (s)** entre 1 y 60 y **Siluetas** entre 1 y 20. Los valores de inicio son 5 segundos y 20 siluetas. Los cambios de estos dos controles se aplican al siguiente cuadro.
+2. Forma dos L invertidas. Al confirmar el gesto se fijan las cuatro coordenadas. La cuenta visible indica cuánto tiempo queda de efecto.
+3. El fondo original conserva sus objetos con un tinte verde a turquesa. La figura presente mantiene su color y nitidez sobre las estelas. Cada copia se desvanece a lo largo de cinco segundos mientras el efecto siga activo.
+4. Cuando termina el temporizador se limpia la estela. El marco sigue fijo hasta pulsar **Redefinir cuadro** o **R**. Suelta el gesto anterior antes de definir otro.
 
-## Dónde continuar
+## Implementación y validación
 
-- `roi.py` almacena las coordenadas bloqueadas y la hora de fin. `gestures.py` admite mayor inclinación y flexión en ambas manos sin quitar la comprobación de esquinas opuestas.
-- `segmentation.py` usa la máscara local de figura de MediaPipe. `effects/green.py` guarda muestras recortadas con máscara y compone una estela por marcas de tiempo.
-- El [plan](plan.md) recoge la ejecución de las fases 11 a 13. El [README](README.md) explica el uso y [docs/validation.md](docs/validation.md) distingue el perfil local de la validación física pendiente.
-- Probar en webcam la tasa de activaciones accidentales, la constancia del marco, las oclusiones de la persona y el seguimiento con fondo ocupado. El usuario realiza las pruebas físicas.
+- `roi.py` guarda el plazo de la selección al confirmar el gesto. `gui.py` aplica duración y cantidad al siguiente cuadro.
+- `effects/green.py` programa una captura histórica cada cinco segundos divididos entre la cantidad seleccionada, hasta ocupar los espacios disponibles. Cada captura conserva su tiempo de caducidad. El degradado se mezcla con la toma original y se aplica el detalle de la estela dentro del marco.
+- Las fases 11 a 14 del [plan](plan.md) documentan esta iteración. Consulta [docs/validation.md](docs/validation.md) para ver las comprobaciones locales. El usuario valida en su cámara la respuesta del gesto y los contornos de las figuras en fondos complejos.

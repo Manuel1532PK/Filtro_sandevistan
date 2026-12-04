@@ -40,7 +40,9 @@ def parse_args(argv=None):
     parser.add_argument("--feather", type=int, default=8, help="Ancho en píxeles del borde suave interior.")
     parser.add_argument("--rgb-shift", type=int, default=3, help="Desplazamiento cromático entre 0 y 12 px.")
     parser.add_argument("--tint", type=float, default=1.0, help="Intensidad de la progresión de color entre 0 y 2.")
-    parser.add_argument("--trail-ms", type=float, default=1200, help="Alcance de la estela entre 700 y 1500 ms.")
+    parser.add_argument("--trail-ms", type=float, default=5000, help="Vida de cada silueta en milisegundos (máximo 5000).")
+    parser.add_argument("--effect-seconds", type=int, default=5, help="Segundos de efecto por activación (1 a 60).")
+    parser.add_argument("--silhouettes", type=int, default=LIVE_TRAILS.copies, help="Siluetas simultáneas de 1 a 20.")
     parser.add_argument("--activation-ms", type=float, default=350)
     parser.add_argument("--loss-ms", type=float, default=250)
     parser.add_argument("--smoothing", type=float, default=0.35)
@@ -56,8 +58,12 @@ def parse_args(argv=None):
         parser.error("--intensity debe estar entre 0 y 1 y --tint entre 0 y 2.")
     if not 0 <= args.rgb_shift <= 12 or args.feather < 0:
         parser.error("--rgb-shift debe estar entre 0 y 12 y --feather debe ser no negativo.")
-    if not 700 <= args.trail_ms <= 1500:
-        parser.error("--trail-ms debe estar entre 700 y 1500.")
+    if not 1 <= args.effect_seconds <= 60:
+        parser.error("--effect-seconds debe estar entre 1 y 60.")
+    if not 1 <= args.silhouettes <= LIVE_TRAILS.copies:
+        parser.error("--silhouettes debe estar entre 1 y 20.")
+    if not 700 <= args.trail_ms <= 5000:
+        parser.error("--trail-ms debe estar entre 700 y 5000.")
     if not 0 <= args.activation_ms < float("inf") or not 0 <= args.loss_ms < float("inf"):
         parser.error("Los tiempos del gesto deben ser no negativos y finitos.")
     if not 0 < args.smoothing <= 1 or args.min_roi < 1:
@@ -71,10 +77,10 @@ def run_session(args, capture, source, tracker, log_file, segmenter=None) -> Non
         activation_seconds=args.activation_ms / 1000,
         loss_seconds=args.loss_ms / 1000,
         smoothing=args.smoothing,
-        lock_seconds=5.0,
+        lock_seconds=args.effect_seconds,
         expansion=1.25,
     )
-    trails = TrailConfig(duration=args.trail_ms / 1000, copies=LIVE_TRAILS.copies, rgb_shift=args.rgb_shift, tint_strength=args.tint)
+    trails = TrailConfig(duration=args.trail_ms / 1000, copies=args.silhouettes, rgb_shift=args.rgb_shift, tint_strength=args.tint)
     processor = FrameProcessor(args.effect, config, trails, args.feather, segmenter)
     metrics = processor.metrics
     source_fps = capture.get(cv2.CAP_PROP_FPS)

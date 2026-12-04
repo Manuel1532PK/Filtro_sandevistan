@@ -269,3 +269,16 @@ La base es el commit `d3d2c4d`. El usuario quiere conservar la selección visibl
 - [x] Automatizar los casos de bloqueo y reinicio del cuadro, tolerancia del gesto, expansión cerca de bordes, exterior intacto, figura quieta y selección de 20 muestras distintas. Probar también 20 FPS, 30 FPS y una cadencia irregular.
 - [x] Medir FPS, p95 y memoria con el efecto activo a 640 × 480 y con un cuadro amplio. Mantener como metas iniciales 20 FPS y p95 de 50 ms. Documentar los resultados sintéticos y los de cámara en [docs/validation.md](docs/validation.md). El usuario realiza la prueba de cámara.
 - [ ] Medir estabilidad del gesto, bordes de la máscara y rendimiento con la webcam. Comparar las versiones de ocho y de 20 copias con una misma grabación autorizada de cámara cuando esté disponible.
+
+
+## 11. Duración regulable, fondo visible y vida propia de cada silueta
+
+### Fase 14 — Controles y publicación
+
+- [x] Añadir controles de **1 a 60 segundos** para el efecto y de **1 a 20 siluetas**. El próximo cuadro toma esos valores cuando se confirma. El cuadro mantiene su posición y **R** vuelve a preparar la selección.
+- [x] Mezclar el verde a turquesa con la toma original, conservando reconocibles los objetos del fondo. Componer las siluetas por encima y recuperar al final la figura actual con su color original. Conservar los píxeles de fuera del cuadro.
+- [x] Dar a cada silueta una vida de **cinco segundos** desde su captura y reducir su opacidad conforme envejece. Tomar muestras espaciadas según la cantidad seleccionada, sin reemplazar una silueta antes de que caduque. Al terminar el efecto general o redefinir el cuadro se limpia la estela y su historial.
+- [x] Comprobar por separado el temporizador, el vencimiento al quinto segundo, las cantidades elegidas con FPS regulares e irregulares y la visibilidad de los objetos del fondo. Mantener la prueba con webcam como validación manual.
+- [ ] Verificar en la webcam el aspecto del tinte con fondos claros y oscuros y la fluidez con 20 siluetas y una duración mayor que cinco segundos.
+
+**Aceptación.** Con ocho segundos de efecto y doce siluetas seleccionadas, el cuadro se mantiene fijo durante la cuenta, se aprecian los objetos detrás del tinte y las poses envejecen durante cinco segundos mientras la sesión siga activa. Al llegar a cero, el marco queda disponible para redefinir y la imagen vuelve a su apariencia normal.

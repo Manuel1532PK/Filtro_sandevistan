@@ -38,8 +38,9 @@ STATE_NAMES = {
 class Settings:
     effect: str
     intensity: float
-    duration: float
+    seconds: int
     debug: bool
+    silhouettes: int = LIVE_TRAILS.copies
 
 
 class PreviewSession:
@@ -96,6 +97,7 @@ class PreviewSession:
         fps = fps if isfinite(fps) and fps > 0 else 30.0
         start = perf_counter()
         previous = -1.0
+        selected_copies = self._settings.silhouettes
         while not self._stop.is_set():
             before_capture = perf_counter()
             frame = read_mirrored(capture, self.source)
@@ -111,8 +113,10 @@ class PreviewSession:
             if self._clear.is_set():
                 self._clear.clear()
                 processor.clear_selection()
-            processor.select(settings.effect, replace(LIVE_TRAILS, duration=settings.duration))
-            result = processor.process(frame, timestamp, tracker, before_capture, captured, settings.intensity)
+            if processor.controller.locked_until is None:
+                selected_copies = settings.silhouettes
+            processor.select(settings.effect, replace(LIVE_TRAILS, copies=selected_copies))
+            result = processor.process(frame, timestamp, tracker, before_capture, captured, settings.intensity, effect_seconds=settings.seconds)
             display = result.preview(settings.debug)
             state = STATE_NAMES[processor.controller.state.value]
             if result.region is not None:
@@ -136,7 +140,10 @@ class DesktopApp:
         self.effect = tk.StringVar(root, "Sandevistan")
         self.intensity = tk.DoubleVar(root, 100.0)
         self.intensity_label = tk.StringVar(root, "Intensidad · 100 %")
-        self.duration = tk.StringVar(root, "1200")
+        self.duration = tk.StringVar(root, "5")
+        self.silhouettes = tk.StringVar(root, str(LIVE_TRAILS.copies))
+        self._configured_seconds = 5
+        self._configured_copies = LIVE_TRAILS.copies
         self.debug = tk.BooleanVar(root, False)
         self.camera = tk.StringVar(root, "0")
         self.backend = tk.StringVar(root, next(iter(BACKENDS)))
@@ -145,14 +152,14 @@ class DesktopApp:
 
         root.title(TITLE)
         root.geometry("1080x660")
-        root.minsize(820, 570)
+        root.minsize(820, 625)
         root.configure(background=BG)
         root.protocol("WM_DELETE_WINDOW", self.close)
         root.bind("<Key-r>", self.clear_selection)
         root.bind("<Key-R>", self.clear_selection)
         self._style()
         self._layout()
-        for control in (self.effect, self.intensity, self.duration, self.debug):
+        for control in (self.effect, self.intensity, self.duration, self.silhouettes, self.debug):
             control.trace_add("write", self.apply_settings)
         root.after(25, self._poll)
 
@@ -223,15 +230,34 @@ class DesktopApp:
         ttk.Label(sidebar, textvariable=self.intensity_label).grid(row=9, column=0, columnspan=2, sticky="w")
         ttk.Scale(sidebar, from_=0, to=100, variable=self.intensity).grid(
             row=10, column=0, columnspan=2, sticky="ew", pady=(3, 8))
-        ttk.Label(sidebar, text="Estela (ms)").grid(row=11, column=0, sticky="w")
-        self.trail_input = ttk.Combobox(sidebar, textvariable=self.duration, values=("850", "1200", "1500"),
-                                        state="readonly", width=7)
-        self.trail_input.grid(row=11, column=1, sticky="ew", padx=(7, 0))
+        ttk.Label(sidebar, text="Duración (s)").grid(row=11, column=0, sticky="w")
+        self.duration_input = self._number_input(sidebar, self.duration, 60, row=11)
+        ttk.Label(sidebar, text="Siluetas").grid(row=12, column=0, sticky="w", pady=(5, 0))
+        self.trail_input = self._number_input(sidebar, self.silhouettes, LIVE_TRAILS.copies, row=12)
+        ttk.Label(sidebar, text="Se aplica al próximo cuadro", foreground=MUTED).grid(
+            row=13, column=0, columnspan=2, sticky="w", pady=(4, 0))
         ttk.Checkbutton(sidebar, text="Mostrar puntos de las manos", variable=self.debug).grid(
-            row=12, column=0, columnspan=2, sticky="w", pady=(6, 0))
-
+            row=14, column=0, columnspan=2, sticky="w", pady=(6, 0))
         self.reset_button = ttk.Button(sidebar, text="Redefinir cuadro · R", state="disabled", command=self.clear_selection)
-        self.reset_button.grid(row=13, column=0, columnspan=2, sticky="ew", pady=(8, 0))
+        self.reset_button.grid(row=15, column=0, columnspan=2, sticky="ew", pady=(8, 0))
+
+    def _number_input(self, parent, value, maximum: int, *, row: int):
+        def valid(text):
+            return text == "" or (text.isascii() and text.isdecimal() and len(text) <= 2
+                                  and 1 <= int(text) <= maximum)
+
+        validate = (self.root.register(valid), "%P")
+        field = ttk.Spinbox(parent, from_=1, to=maximum, width=7,
+                            validate="key", validatecommand=validate, textvariable=value)
+        field.grid(row=row, column=1, sticky="ew", padx=(7, 0), pady=(4, 0))
+        field.bind("<FocusOut>", self._restore_number_inputs)
+        return field
+
+    def _restore_number_inputs(self, _event=None) -> None:
+        if not self.duration.get():
+            self.duration.set(str(self._configured_seconds))
+        if not self.silhouettes.get():
+            self.silhouettes.set(str(self._configured_copies))
 
     def _center_preview(self, event) -> None:
         center = (event.width / 2, event.height / 2)
@@ -239,14 +265,17 @@ class DesktopApp:
         self.canvas.coords(self.placeholder, *center)
 
     def settings(self) -> Settings:
+        self._configured_seconds = int(self.duration.get() or self._configured_seconds)
+        self._configured_copies = int(self.silhouettes.get() or self._configured_copies)
         return Settings(EFFECTS[self.effect.get()], self.intensity.get() / 100,
-                        float(self.duration.get()) / 1000, self.debug.get())
+                        self._configured_seconds, self.debug.get(), self._configured_copies)
 
     def apply_settings(self, *_unused) -> None:
         self.intensity_label.set(f"Intensidad · {self.intensity.get():.0f} %")
-        self.trail_input.configure(state="readonly" if self.effect.get() == "Sandevistan" else "disabled")
+        self.trail_input.configure(state="normal" if self.effect.get() == "Sandevistan" else "disabled")
+        settings = self.settings()
         if self.session is not None:
-            self.session.configure(self.settings())
+            self.session.configure(settings)
 
     def open_camera(self) -> None:
         try:
@@ -269,6 +298,7 @@ class DesktopApp:
     def start(self, source: int | Path) -> None:
         if self.session is not None or self.closing:
             return
+        self._restore_number_inputs()
         self._clear_preview()
         self.source_label.set(f"Cámara {source}" if isinstance(source, int) else source.name)
         self.session = PreviewSession(source, self.backend.get(), self.model, self.settings())
