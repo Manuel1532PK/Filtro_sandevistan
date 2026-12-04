@@ -10,3 +10,5 @@ class GestureConfig:
     loss_seconds: float = 0.250
     smoothing: float = 0.35
     stability_at_480p: int = 24
+    lock_seconds: float | None = None
+    expansion: float = 1.0

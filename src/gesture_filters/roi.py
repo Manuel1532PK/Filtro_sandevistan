@@ -24,6 +24,17 @@ class ROI:
             return None
         return cls(x0, y0, x1, y1)
 
+    def expanded(self, factor: float, frame_shape) -> "ROI":
+        if factor == 1.0:
+            return self
+        x_margin = (self.x1 - self.x0) * (factor - 1.0) / 2
+        y_margin = (self.y1 - self.y0) * (factor - 1.0) / 2
+        return ROI.from_corners(
+            (self.x0 - x_margin, self.y0 - y_margin),
+            (self.x1 + x_margin, self.y1 + y_margin),
+            frame_shape,
+        )
+
     @property
     def bounds(self) -> tuple[int, int, int, int]:
         return self.x0, self.y0, self.x1, self.y1
@@ -38,6 +49,7 @@ class ROIState(Enum):
     CANDIDATE = "candidato"
     ACTIVE = "activo"
     LOST = "perdido"
+    FINISHED = "fijado"
 
 
 class ROIController:
@@ -51,8 +63,31 @@ class ROIController:
         self.anchor = None
         self.selection: ROI | None = None
         self.smoothed = None
+        self.locked_until: float | None = None
+        self.waiting_release = False
+
+    def clear(self) -> None:
+        self.reset()
+        self.waiting_release = True
+
+    def remaining(self, timestamp: float) -> float:
+        return max(0.0, self.locked_until - timestamp) if self.locked_until is not None else 0.0
 
     def update(self, candidate: ROI | None, timestamp: float, frame_shape) -> ROI | None:
+        if self.waiting_release:
+            if candidate is None:
+                self.waiting_release = False
+            return None
+
+        if self.locked_until is not None:
+            if self.remaining(timestamp) > 0:
+                return self.selection
+            self.state = ROIState.FINISHED
+            return None
+
+        if candidate is not None:
+            candidate = candidate.expanded(self.config.expansion, frame_shape)
+
         if self.state is ROIState.LOST and timestamp >= self.since + self.config.loss_seconds:
             self.reset()
 
@@ -74,6 +109,8 @@ class ROIController:
             if timestamp >= self.since + self.config.activation_seconds:
                 self.state = ROIState.ACTIVE
                 self.smoothed = candidate.bounds
+                if self.config.lock_seconds is not None:
+                    self.locked_until = timestamp + self.config.lock_seconds
         else:
             self.state = ROIState.ACTIVE
             alpha = self.config.smoothing

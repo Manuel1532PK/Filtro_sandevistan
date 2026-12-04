@@ -1,4 +1,4 @@
-"""Genera una comparación animada del efecto con una escena sintética."""
+"""Genera una comparación animada del efecto con una figura original."""
 
 import argparse
 from pathlib import Path
@@ -8,43 +8,65 @@ import numpy as np
 from PIL import Image
 
 from gesture_filters.compositor import compose
+from gesture_filters.config import GestureConfig
 from gesture_filters.effects.engine import EffectEngine
-from gesture_filters.roi import ROI
+from gesture_filters.effects.green import LIVE_TRAILS
+from gesture_filters.roi import ROI, ROIController
+from gesture_filters.selection import selection_image
+
+WIDTH, HEIGHT = 360, 216
+REGION = ROI(30, 17, 330, 192)
+
+
+def demonstration_frame(tick):
+    frame = np.full((HEIGHT, WIDTH, 3), (33, 43, 56), dtype=np.uint8)
+    for x in range(0, WIDTH, 24):
+        cv2.line(frame, (x, 0), (x, HEIGHT), (51, 60, 75))
+    for y in range(0, HEIGHT, 24):
+        cv2.line(frame, (0, y), (WIDTH, y), (51, 60, 75))
+    cv2.line(frame, (0, 185), (WIDTH, 185), (90, 100, 113))
+    mask = np.zeros(frame.shape[:2], dtype=np.uint8)
+
+    x = 67 + round(225 * (1.0 - abs((tick % 70) - 35) / 35))
+    phase = tick * 0.43
+    step = round(27 * np.sin(phase))
+    for target, colors in (
+        (frame, ((143, 173, 198), (117, 142, 183), (80, 196, 250), (136, 219, 255), (140, 197, 236))),
+        (mask, (255,) * 5),
+    ):
+        for index, foot in enumerate((x - step, x + step)):
+            knee = (x + (foot - x) // 2, 153)
+            cv2.line(target, (x, 125), knee, colors[index], 10, cv2.LINE_AA)
+            cv2.line(target, knee, (foot, 177), colors[index], 9, cv2.LINE_AA)
+            cv2.line(target, (foot - 3, 180), (foot + 9, 180), colors[index], 5, cv2.LINE_AA)
+        cv2.ellipse(target, (x, 105), (14, 25), 8, 0, 360, colors[2], -1, cv2.LINE_AA)
+        cv2.line(target, (x - 5, 92), (x + step // 2, 121), colors[3], 7, cv2.LINE_AA)
+        cv2.circle(target, (x + 2, 69), 12, colors[4], -1, cv2.LINE_AA)
+    return frame, mask
 
 
 def make_demo(output: Path) -> None:
-    width, height = 360, 224
-    region = ROI(72, 41, 316, 182)
-    background = np.full((height, width, 3), (27, 22, 17), dtype=np.uint8)
-    for x in range(0, width, 24):
-        cv2.line(background, (x, 0), (x, height), (45, 39, 31), 1)
-    for y in range(0, height, 24):
-        cv2.line(background, (0, y), (width, y), (45, 39, 31), 1)
-
-    engine = EffectEngine("sandevistan")
-    canvas = np.full((height + 54, 2 * width + 36, 3), (23, 19, 16), dtype=np.uint8)
-    cv2.putText(canvas, "Original", (14, 24), cv2.FONT_HERSHEY_DUPLEX, 0.52, (235, 236, 240), 1, cv2.LINE_AA)
-    cv2.putText(canvas, "Sandevistan", (width + 23, 24), cv2.FONT_HERSHEY_DUPLEX, 0.52,
-                (235, 236, 240), 1, cv2.LINE_AA)
-    cv2.putText(canvas, "Escena sintetica  /  el borde marca la region del efecto", (14, height + 46),
-                cv2.FONT_HERSHEY_SIMPLEX, 0.40, (181, 183, 192), 1, cv2.LINE_AA)
+    engine = EffectEngine("sandevistan", LIVE_TRAILS)
+    controller = ROIController(GestureConfig(activation_seconds=0, lock_seconds=5.0))
+    canvas = np.full((HEIGHT + 60, WIDTH * 2 + 36, 3), (28, 22, 18), dtype=np.uint8)
+    for x, label in ((12, "Toma original"), (WIDTH + 24, "Cuadro fijo / 20 siluetas")):
+        cv2.putText(canvas, label, (x, 24), cv2.FONT_HERSHEY_DUPLEX, 0.54, (233, 239, 251), 1, cv2.LINE_AA)
     frames = []
-    for tick in range(72):
-        original = background.copy()
-        x = 84 + round(212 * (1 - abs(tick - 36) / 36))
-        y = 113 + round(22 * np.sin(tick * np.pi / 24))
-        cv2.circle(original, (x, y), 15, (38, 201, 255), -1, cv2.LINE_AA)
-        cv2.circle(original, (x - 4, y - 4), 4, (211, 245, 255), -1, cv2.LINE_AA)
-        cv2.circle(original, (width - 8, y), 6, (255, 143, 76), -1, cv2.LINE_AA)
-
-        crop = engine.patch(original, region, tick / 24)
-        processed = compose(original, region, crop, feather=8)
-        for panel in (original, processed):
-            cv2.rectangle(panel, (region.x0, region.y0), (region.x1 - 1, region.y1 - 1), (103, 133, 125), 1)
-        canvas[32:32 + height, 12:12 + width] = original
-        canvas[32:32 + height, 24 + width:24 + 2 * width] = processed
+    for tick in range(132):
+        timestamp = tick / 24
+        original, mask = demonstration_frame(tick)
+        region = controller.update(REGION if tick == 8 else None, timestamp, original.shape)
+        crop = engine.patch(original, region, timestamp, mask)
+        remaining = controller.remaining(timestamp)
+        rendered = compose(original, region, crop, intensity=min(1.0, remaining / 0.35), feather=3)
+        rendered = selection_image(rendered, controller.selection, confirmed=controller.selection is not None)
+        canvas[34:34 + HEIGHT, 12:12 + WIDTH] = original
+        canvas[34:34 + HEIGHT, WIDTH + 24:WIDTH * 2 + 24] = rendered
+        canvas[HEIGHT + 37:] = (28, 22, 18)
+        label = f"Efecto activo   {remaining:.1f} s" if remaining else "Seleccion fija" if controller.selection else "Listo"
+        cv2.putText(canvas, label, (WIDTH + 24, HEIGHT + 52), cv2.FONT_HERSHEY_DUPLEX,
+                    0.44, (148, 230, 205), 1, cv2.LINE_AA)
         frames.append(Image.fromarray(cv2.cvtColor(canvas, cv2.COLOR_BGR2RGB)))
-
     frames[0].save(output, save_all=True, append_images=frames[1:], duration=42, loop=0)
 
 

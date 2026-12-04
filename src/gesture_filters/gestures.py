@@ -23,11 +23,11 @@ def l_directions(hand: np.ndarray) -> tuple[np.ndarray, np.ndarray] | None:
     thumb = hand[4, :2] - hand[2, :2]
     palm = max(np.linalg.norm(hand[9, :2] - hand[0, :2]),
                np.linalg.norm(hand[17, :2] - hand[5, :2]))
-    if palm < 4 or np.linalg.norm(index) < 0.65 * palm or np.linalg.norm(thumb) < 0.42 * palm:
+    if palm < 4 or np.linalg.norm(index) < 0.55 * palm or np.linalg.norm(thumb) < 0.36 * palm:
         return None
-    if joint_cosine(hand, 5, 6, 7) > -0.85 or joint_cosine(hand, 6, 7, 8) > -0.75:
+    if joint_cosine(hand, 5, 6, 7) > -0.70 or joint_cosine(hand, 6, 7, 8) > -0.60:
         return None
-    if joint_cosine(hand, 1, 2, 3) > -0.30 or joint_cosine(hand, 2, 3, 4) > -0.65:
+    if joint_cosine(hand, 1, 2, 3) > -0.12 or joint_cosine(hand, 2, 3, 4) > -0.53:
         return None
 
     for base in (9, 13, 17):
@@ -40,7 +40,7 @@ def l_directions(hand: np.ndarray) -> tuple[np.ndarray, np.ndarray] | None:
             return None
 
     index, thumb = unit(index), unit(thumb)
-    if abs(np.dot(index, thumb)) > 0.5:
+    if abs(np.dot(index, thumb)) > 0.64:
         return None
     return index, thumb
 
@@ -60,6 +60,6 @@ def recognize_rectangle(hands: list[np.ndarray], frame_shape, config: GestureCon
 
     diagonal = np.sign(second[8, :2] - first[8, :2])
     for (index, thumb), inward in zip(directions, (diagonal, -diagonal)):
-        if thumb[0] * inward[0] < 0.72 or index[1] * inward[1] > -0.72:
+        if thumb[0] * inward[0] < 0.60 or index[1] * inward[1] > -0.60:
             return None
     return region

@@ -32,13 +32,14 @@ class ProcessedFrame:
 
 class FrameProcessor:
     def __init__(
-        self, effect: str, config: GestureConfig, trails: TrailConfig, feather: int = 8
+        self, effect: str, config: GestureConfig, trails: TrailConfig, feather: int = 8, segmenter=None
     ) -> None:
         self.config = config
         self.controller = ROIController(config)
         self.engine = EffectEngine(effect, trails)
         self.metrics = FrameMetrics()
         self.feather = feather
+        self.segmenter = segmenter
         self.shape = None
 
     def select(self, name: str, trails: TrailConfig | None = None) -> None:
@@ -46,6 +47,10 @@ class FrameProcessor:
             self.engine = EffectEngine(name, trails)
         else:
             self.engine.select(name)
+
+    def clear_selection(self) -> None:
+        self.controller.clear()
+        self.engine.reset()
 
     def process(self, frame, timestamp, tracker, before_capture, captured, intensity) -> ProcessedFrame:
         hands = [] if tracker is None else tracker.detect(frame, timestamp)
@@ -56,10 +61,15 @@ class FrameProcessor:
         candidate = recognize_rectangle(hands, frame.shape, self.config)
         region = self.controller.update(candidate, timestamp, frame.shape)
         recognized = perf_counter()
-        crop = self.engine.patch(frame, region, timestamp)
+        foreground = None
+        if region is not None and self.segmenter is not None and self.engine.name == "sandevistan":
+            foreground = self.segmenter.mask(frame)
+        crop = self.engine.patch(frame, region, timestamp, foreground)
+        if self.controller.locked_until is not None:
+            intensity *= min(1.0, self.controller.remaining(timestamp) / 0.35)
         effected = perf_counter()
         display = compose(frame, region, crop, intensity=intensity, feather=self.feather)
-        display = selection_image(display, self.controller.selection, confirmed=region is not None)
+        display = selection_image(display, self.controller.selection, confirmed=self.controller.locked_until is not None or region is not None)
         composed = perf_counter()
         self.metrics.record(
             (before_capture, captured, detected, recognized, effected, composed),

@@ -5,6 +5,7 @@ from collections import deque
 import numpy as np
 
 from gesture_filters.effects.base import FrameSample
+from gesture_filters.effects.green import GreenTrail
 from gesture_filters.effects.registry import create_effect
 from gesture_filters.effects.sandevistan import TrailConfig
 from gesture_filters.roi import ROI
@@ -16,6 +17,7 @@ MAX_SAMPLES = 18
 class EffectEngine:
     def __init__(self, name: str, trails: TrailConfig = TrailConfig()) -> None:
         self.trails = trails
+        self.green = GreenTrail(trails)
         self.history: deque[FrameSample] = deque(maxlen=MAX_SAMPLES)
         self.shape = None
         self.name = name
@@ -23,6 +25,7 @@ class EffectEngine:
 
     def reset(self) -> None:
         self.history.clear()
+        self.green.reset()
         self.shape = None
         self.effect.reset()
 
@@ -33,13 +36,17 @@ class EffectEngine:
             self.name = name
             self.effect = effect
 
-    def patch(self, frame: np.ndarray, roi: ROI | None, timestamp: float) -> np.ndarray | None:
+    def patch(
+        self, frame: np.ndarray, roi: ROI | None, timestamp: float, foreground: np.ndarray | None = None
+    ) -> np.ndarray | None:
         if self.shape is not None and (roi is None or frame.shape != self.shape):
             self.reset()
         if roi is None:
             return None
 
         self.shape = frame.shape
+        if foreground is not None and self.name == "sandevistan":
+            return self.green.render(frame, foreground, roi, timestamp)
         while self.history and timestamp - self.history[0].timestamp > self.trails.duration + 1e-9:
             self.history.popleft()
         crop = self.effect.apply(frame, self.history, roi, timestamp)

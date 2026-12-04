@@ -2,19 +2,18 @@
 
 Actualizado el 4 de diciembre de 2026.
 
-La base implementada está en el commit `d3d2c4d`. El usuario indicó que le gusta la selección con cuadrícula y pidió que se quede fija, que admita gestos menos exactos y que cubra un área mayor. También pidió un fondo verde dentro del cuadro y una estela de 20 fotogramas históricos. Las fases 11 a 13 del [plan](plan.md) detallan los cambios.
+La aplicación se abre con `Iniciar Filtro Sandevistan.cmd` o con el acceso directo existente. La ventana y la consola comparten el procesamiento en `src/gesture_filters/pipeline.py`.
 
-La ventana de escritorio se abre con el lanzador `Iniciar Filtro Sandevistan.cmd`. La ventana y la consola comparten el procesamiento de vídeo en `src/gesture_filters/pipeline.py`.
+## Cómo funciona ahora
 
-## Próxima tarea
+1. Al reconocer dos L invertidas aparece una cuadrícula. El marco amplía su ancho y su alto un 25 %, dentro de los límites de la imagen.
+2. Al confirmar el gesto, se fijan las cuatro coordenadas. El efecto dura cinco segundos y se desvanece al final, aunque se retiren las manos. La estela usa otra ventana, de 1.200 ms por defecto, para mezclar hasta 20 fotogramas anteriores.
+3. La figura actual aparece nítida sobre un degradado verde a turquesa. Las poses anteriores conservan su forma con una progresión de tonos cálidos, magenta, azul y cian.
+4. Al terminar el efecto, el marco sigue fijo. El botón **Redefinir cuadro** o la tecla **R** libera la selección y borra el historial. Si aún se mantiene el gesto anterior, hay que soltarlo antes de definir otro.
 
-Implementar la fase 11. Mostrar la cuadrícula durante la vista previa y fijar la región al confirmar las dos L. El cuadro permanece al soltar las manos. La tecla `R` y el aumento inicial de 25 % son propuestas para validar. Se conserva la forma rectangular del marco actual, con ancho y alto libres. Después, implementar el fondo verde y las 20 siluetas históricas de la fase 12.
+## Dónde continuar
 
-La imagen adjunta muestra un fondo verde luminoso que se acerca al turquesa y una figura actual nítida delante de muchas poses anteriores. Las copias pasan de tonos cálidos a violeta, azul y cian. Estos rasgos orientan la comparación visual.
-
-## Datos para retomar
-
-- `src/gesture_filters/gestures.py` comprueba la geometría de las L. `config.py` define el tamaño mínimo y los tiempos de activación y pérdida. `roi.py` gestiona la vista previa y la región activa. `selection.py` dibuja el marco dentro del cuadro.
-- `src/gesture_filters/effects/sandevistan.py` compone hasta ocho copias con una ventana inicial de 850 ms. `effects/engine.py` limita el historial a 18 entradas y a 15 muestras por segundo. La fase 12 requiere cambiar ese muestreo y evaluar una máscara de figura que funcione en reposo.
-- La base pasó 18 pruebas automatizadas. El perfil sintético anterior registró 33,39 FPS y 38,92 ms p95 a 640 × 480. Usar esas mediciones como referencia y registrar las nuevas en [docs/validation.md](docs/validation.md).
-- El procesamiento es local. El usuario realiza las pruebas con la cámara. Las pruebas automáticas usan fotogramas y puntos sintéticos. Los comandos están en el [README](README.md).
+- `roi.py` almacena las coordenadas bloqueadas y la hora de fin. `gestures.py` admite mayor inclinación y flexión en ambas manos sin quitar la comprobación de esquinas opuestas.
+- `segmentation.py` usa la máscara local de figura de MediaPipe. `effects/green.py` guarda muestras recortadas con máscara y compone una estela por marcas de tiempo.
+- El [plan](plan.md) recoge la ejecución de las fases 11 a 13. El [README](README.md) explica el uso y [docs/validation.md](docs/validation.md) distingue el perfil local de la validación física pendiente.
+- Probar en webcam la tasa de activaciones accidentales, la constancia del marco, las oclusiones de la persona y el seguimiento con fondo ocupado. El usuario realiza las pruebas físicas.

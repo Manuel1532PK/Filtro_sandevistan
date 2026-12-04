@@ -11,9 +11,11 @@ import cv2
 
 from gesture_filters.camera import BACKENDS, open_capture, read_mirrored, video_timestamp
 from gesture_filters.config import GestureConfig
+from gesture_filters.effects.green import LIVE_TRAILS
 from gesture_filters.effects.registry import EFFECTS
 from gesture_filters.effects.sandevistan import TrailConfig
 from gesture_filters.pipeline import FrameProcessor
+from gesture_filters.segmentation import PersonSegmenter
 from gesture_filters.tracking import DEFAULT_MODEL, HandTracker
 
 WINDOW = "Filtro Sandevistan"
@@ -38,7 +40,7 @@ def parse_args(argv=None):
     parser.add_argument("--feather", type=int, default=8, help="Ancho en píxeles del borde suave interior.")
     parser.add_argument("--rgb-shift", type=int, default=3, help="Desplazamiento cromático entre 0 y 12 px.")
     parser.add_argument("--tint", type=float, default=1.0, help="Intensidad de la progresión de color entre 0 y 2.")
-    parser.add_argument("--trail-ms", type=float, default=850, help="Alcance de la estela entre 700 y 1000 ms.")
+    parser.add_argument("--trail-ms", type=float, default=1200, help="Alcance de la estela entre 700 y 1500 ms.")
     parser.add_argument("--activation-ms", type=float, default=350)
     parser.add_argument("--loss-ms", type=float, default=250)
     parser.add_argument("--smoothing", type=float, default=0.35)
@@ -54,8 +56,8 @@ def parse_args(argv=None):
         parser.error("--intensity debe estar entre 0 y 1 y --tint entre 0 y 2.")
     if not 0 <= args.rgb_shift <= 12 or args.feather < 0:
         parser.error("--rgb-shift debe estar entre 0 y 12 y --feather debe ser no negativo.")
-    if not 700 <= args.trail_ms <= 1000:
-        parser.error("--trail-ms debe estar entre 700 y 1000.")
+    if not 700 <= args.trail_ms <= 1500:
+        parser.error("--trail-ms debe estar entre 700 y 1500.")
     if not 0 <= args.activation_ms < float("inf") or not 0 <= args.loss_ms < float("inf"):
         parser.error("Los tiempos del gesto deben ser no negativos y finitos.")
     if not 0 < args.smoothing <= 1 or args.min_roi < 1:
@@ -63,15 +65,17 @@ def parse_args(argv=None):
     return parser, args
 
 
-def run_session(args, capture, source, tracker, log_file) -> None:
+def run_session(args, capture, source, tracker, log_file, segmenter=None) -> None:
     config = GestureConfig(
         min_size_at_480p=args.min_roi,
         activation_seconds=args.activation_ms / 1000,
         loss_seconds=args.loss_ms / 1000,
         smoothing=args.smoothing,
+        lock_seconds=5.0,
+        expansion=1.25,
     )
-    trails = TrailConfig(duration=args.trail_ms / 1000, rgb_shift=args.rgb_shift, tint_strength=args.tint)
-    processor = FrameProcessor(args.effect, config, trails, args.feather)
+    trails = TrailConfig(duration=args.trail_ms / 1000, copies=LIVE_TRAILS.copies, rgb_shift=args.rgb_shift, tint_strength=args.tint)
+    processor = FrameProcessor(args.effect, config, trails, args.feather, segmenter)
     metrics = processor.metrics
     source_fps = capture.get(cv2.CAP_PROP_FPS)
     if not isfinite(source_fps) or source_fps <= 0:
@@ -120,6 +124,8 @@ def run_session(args, capture, source, tracker, log_file) -> None:
                     intensity = round(min(1.0, intensity + 0.1), 2)
                 elif key in (ord("-"), ord("_")):
                     intensity = round(max(0.0, intensity - 0.1), 2)
+                elif key in (ord("r"), ord("R")):
+                    processor.clear_selection()
                 elif key in (ord("d"), ord("D")):
                     debug = not debug
             if composed - last_title >= 0.25:
@@ -150,17 +156,18 @@ def main(argv=None) -> int:
     tracker = nullcontext() if args.viewer_only else HandTracker(args.model, args.tracking_size)
     window_open = False
     try:
-        with open_capture(source, args.backend) as capture, tracker as hands:
+        segmentation = nullcontext() if args.viewer_only else PersonSegmenter()
+        with open_capture(source, args.backend) as capture, tracker as hands, segmentation as segmenter:
             if not args.headless:
                 cv2.namedWindow(WINDOW)
                 window_open = True
                 if not args.viewer_only:
-                    print("1 Sandevistan | 2 Gris | +/- Intensidad | D Depuración | Esc Salir")
+                    print("1 Sandevistan | 2 Gris | +/- Intensidad | D Depuración | R Redefinir cuadro | Esc Salir")
             log = nullcontext() if args.gesture_log is None else args.gesture_log.open(
                 "x", encoding="utf-8", newline=""
             )
             with log as log_file:
-                run_session(args, capture, source, hands, log_file)
+                run_session(args, capture, source, hands, log_file, segmenter)
     except (OSError, RuntimeError, ValueError, cv2.error) as exc:
         parser.exit(1, f"Error de ejecución: {exc}\n")
     except KeyboardInterrupt:

@@ -4,7 +4,7 @@ Aplicación local de escritorio. Forma un rectángulo con las puntas de los índ
 
 ## Instalación en Windows x64
 
-Si ya tienes el entorno `.venv` en esta carpeta, puedes ir a **Ejecutar**. Para una instalación nueva, usa Python 3.11 con el componente Tcl/Tk incluido. Abre una consola en la raíz del repositorio para la instalación inicial:
+Si ya tienes el entorno `.venv` en esta carpeta, puedes ir a **Abrir con doble clic**. Para una instalación nueva, usa Python 3.11 con el componente Tcl/Tk incluido. Abre una consola en la raíz del repositorio para la instalación inicial:
 
 ```powershell
 py -3.11 -m venv .venv
@@ -31,7 +31,7 @@ Set-Location -LiteralPath 'C:\Users\major\OneDrive\Documentos\manuel\GIT\Filtro_
 
 El primer comando sitúa la consola en la carpeta del proyecto de este PC. En otra instalación, abre la consola en la raíz del repositorio.
 
-Con la ventana enfocada, sitúa un índice en la esquina superior izquierda apuntando hacia arriba y su pulgar hacia la derecha. Coloca el otro índice en la esquina inferior derecha apuntando hacia abajo y su pulgar hacia la izquierda. Dobla los otros tres dedos de cada mano. Al reconocer las dos L aparece el marco con una cuadrícula tenue. Mantén las manos unos **350 ms** para activar el efecto. Después puedes moverlas para ajustar la selección y soltar el gesto para cerrarla. El tamaño mínimo inicial es **80 × 80 px** a 640 × 480.
+Con la ventana enfocada, sitúa un índice en la esquina superior izquierda apuntando hacia arriba y su pulgar hacia la derecha. Coloca el otro índice en la esquina inferior derecha apuntando hacia abajo y su pulgar hacia la izquierda. Dobla los otros tres dedos de cada mano. Al reconocer las dos L aparece el marco con una cuadrícula tenue. Mantén las manos unos **350 ms** para activar el efecto. El cuadro queda fijo y el efecto dura **cinco segundos**, aunque retires las manos. Después queda el marco. Para volver a dibujarlo, usa **Redefinir cuadro** o la tecla **R** y suelta el gesto anterior. El marco crece un **25 %** en ancho y alto desde la vista previa, hasta el borde de la imagen.
 
 | Tecla | Acción |
 | --- | --- |
@@ -39,9 +39,10 @@ Con la ventana enfocada, sitúa un índice en la esquina superior izquierda apun
 | `2` | Escala de grises |
 | `+` / `-` | Ajustar intensidad |
 | `D` | Mostrar u ocultar los puntos de las manos |
+| `R` | Redefinir el cuadro y borrar la estela |
 | `Esc` | Cerrar la sesión y liberar la cámara |
 
-La estela usa hasta **850 ms** de historial y hasta **8 copias** de las posiciones anteriores. Ajusta la duración con `--trail-ms 700` hasta `--trail-ms 1000`. La barra de título muestra los FPS, el efecto y el estado de la región. Para cambiar los parámetros iniciales usa `--help`. Por ejemplo, `--effect gris --intensity 0.7 --feather 0` inicia con escala de grises y borde sin transición. Puedes probar un tamaño de detección menor con `--tracking-size 480` manteniendo la resolución de salida.
+La estela usa **1.200 ms** de historial por defecto y hasta **20 copias** de las poses anteriores. El fondo verde a turquesa aparece detrás de la figura dentro del cuadro. Ajusta la duración con `--trail-ms 700` hasta `--trail-ms 1500`. La barra de título muestra los FPS, el efecto y el estado de la región. Para cambiar los parámetros iniciales usa `--help`. Por ejemplo, `--effect gris --intensity 0.7 --feather 0` inicia con escala de grises y borde sin transición. Puedes probar un tamaño de detección menor con `--tracking-size 480` manteniendo la resolución de salida.
 
 Si decides usar otra cámara, indica `--camera 1`. Si DirectShow falla con una cámara habilitada, prueba `--backend msmf` y cierra cualquier app que esté usando el dispositivo. El programa procesa las imágenes localmente en memoria y no graba ni transmite el video. El indicador `--gesture-log` guarda un CSV de tiempos y coordenadas solo cuando se solicita.
 
@@ -51,10 +52,10 @@ Ejecuta estos comandos únicamente cuando decidas habilitar y usar tu cámara. L
 
 1. **Viabilidad y detección.** Ejecuta `.\.venv\Scripts\python.exe -m gesture_filters.probe`. Muestra las dos manos, enfoca la ventana y pulsa **Espacio**. Mantén ambas visibles durante los 60 segundos. Guarda el resumen con resolución, FPS y cantidad de fotogramas con dos manos.
 2. **Captura durante dos minutos.** Ejecuta `.\.venv\Scripts\python.exe -m gesture_filters.app --viewer-only --seconds 120 --profile`. Comprueba que la ventana no se bloquee, que el video aparezca espejado y que puedas volver a abrir la cámara después del cierre. Prueba también una salida con **Esc**.
-3. **Gesto y efectos.** Ejecuta `.\.venv\Scripts\python.exe -m gesture_filters.app --debug`. Prueba primero con buena luz y luego con iluminación moderada, manos cruzadas y oclusiones breves. Cuenta por separado 20 intentos de detección de dos manos, 20 activaciones intencionales y 20 gestos diferentes. Las metas son al menos 18/20 detecciones y activaciones, y como máximo 1/20 activaciones accidentales. Prueba los dos efectos, los bordes del cuadro, cambios de tamaño y una pérdida breve del gesto.
+3. **Gesto y efectos.** Ejecuta `.\.venv\Scripts\python.exe -m gesture_filters.app --debug`. Prueba primero con buena luz y luego con iluminación moderada, manos cruzadas y oclusiones breves. Cuenta por separado 20 intentos de detección de dos manos, 20 activaciones intencionales y 20 gestos diferentes. Las metas son al menos 18/20 detecciones y activaciones, y como máximo 1/20 activaciones accidentales. Prueba los dos efectos, una selección amplia, retirar las manos durante los cinco segundos y redefinir el cuadro con R.
 4. **Rendimiento durante diez minutos.** Ejecuta `.\.venv\Scripts\python.exe -m gesture_filters.app --seconds 600 --profile`. Activa y desactiva el efecto repetidamente. Conserva el resumen de FPS y p95 y comprueba que el consumo de memoria se estabilice en el Administrador de tareas. Las metas son al menos 20 FPS y un p95 de procesamiento de 50 ms o menos.
 
-Para medir fluctuación y desactivación, añade `--gesture-log "$env:TEMP\sandevistan-gesto.csv"` a la prueba 3. Usa un nombre de archivo nuevo en cada sesión. Con ambas manos quietas, calcula la desviación estándar de cada coordenada durante un tramo `activo` (meta ≤10 px). Para medir la desactivación toma la diferencia de `t_ms` entre el primer estado `perdido` y el siguiente `inactivo` al retirar las manos (meta <500 ms).
+Para medir el bloqueo, añade --gesture-log "$env:TEMP\sandevistan-gesto.csv" y comprueba que las cuatro coordenadas se mantengan fijas durante todo el tramo activo. Mide el tiempo desde el primer fotograma activo hasta el primer estado fijado. Usa un archivo nuevo para cada sesión.
 
 ## Pruebas y demostración sin cámara
 

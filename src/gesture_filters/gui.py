@@ -1,6 +1,6 @@
 """Ventana de escritorio para usar Filtro Sandevistan con el mouse."""
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from math import isfinite
 from pathlib import Path
 from threading import Event, Lock, Thread
@@ -12,8 +12,9 @@ import cv2
 
 from gesture_filters.camera import BACKENDS, open_capture, read_mirrored, video_timestamp
 from gesture_filters.config import GestureConfig
-from gesture_filters.effects.sandevistan import TrailConfig
+from gesture_filters.effects.green import LIVE_TRAILS
 from gesture_filters.pipeline import FrameProcessor
+from gesture_filters.segmentation import PersonSegmenter
 from gesture_filters.tracking import DEFAULT_MODEL, HandTracker
 
 TITLE = "Filtro Sandevistan"
@@ -29,6 +30,7 @@ STATE_NAMES = {
     "candidato": "Confirmando la selección",
     "activo": "Efecto activo",
     "perdido": "Gesto perdido",
+    "fijado": "Cuadro fijo · redefine para repetir",
 }
 
 
@@ -50,6 +52,7 @@ class PreviewSession:
         self._latest = None
         self._lock = Lock()
         self._stop = Event()
+        self._clear = Event()
         self.thread = Thread(target=self._run, daemon=True)
 
     def configure(self, settings: Settings) -> None:
@@ -60,6 +63,9 @@ class PreviewSession:
         self._stop.set()
         with self._lock:
             self._latest = None
+
+    def clear_selection(self) -> None:
+        self._clear.set()
 
     def take_latest(self):
         with self._lock:
@@ -72,8 +78,8 @@ class PreviewSession:
         try:
             if self._stop.is_set():
                 return
-            with open_capture(self.source, self.backend) as capture, HandTracker(self.model) as tracker:
-                self._play(capture, tracker)
+            with open_capture(self.source, self.backend) as capture, HandTracker(self.model) as tracker, PersonSegmenter() as segmenter:
+                self._play(capture, tracker, segmenter)
                 if not self._stop.is_set():
                     message = "El video terminó."
         except (OSError, ValueError, RuntimeError, cv2.error) as exc:
@@ -82,8 +88,9 @@ class PreviewSession:
             with self._lock:
                 self._message = message
 
-    def _play(self, capture, tracker) -> None:
-        processor = FrameProcessor(self._settings.effect, GestureConfig(), TrailConfig())
+    def _play(self, capture, tracker, segmenter) -> None:
+        config = GestureConfig(lock_seconds=5.0, expansion=1.25)
+        processor = FrameProcessor(self._settings.effect, config, LIVE_TRAILS, segmenter=segmenter)
         is_file = isinstance(self.source, Path)
         fps = capture.get(cv2.CAP_PROP_FPS)
         fps = fps if isfinite(fps) and fps > 0 else 30.0
@@ -101,10 +108,15 @@ class PreviewSession:
             previous = timestamp
             with self._lock:
                 settings = self._settings
-            processor.select(settings.effect, TrailConfig(duration=settings.duration))
+            if self._clear.is_set():
+                self._clear.clear()
+                processor.clear_selection()
+            processor.select(settings.effect, replace(LIVE_TRAILS, duration=settings.duration))
             result = processor.process(frame, timestamp, tracker, before_capture, captured, settings.intensity)
             display = result.preview(settings.debug)
             state = STATE_NAMES[processor.controller.state.value]
+            if result.region is not None:
+                state += f" · {processor.controller.remaining(timestamp):.1f} s"
             rate = processor.metrics.frames / (perf_counter() - start)
             with self._lock:
                 if self._stop.is_set():
@@ -124,7 +136,7 @@ class DesktopApp:
         self.effect = tk.StringVar(root, "Sandevistan")
         self.intensity = tk.DoubleVar(root, 100.0)
         self.intensity_label = tk.StringVar(root, "Intensidad · 100 %")
-        self.duration = tk.StringVar(root, "850")
+        self.duration = tk.StringVar(root, "1200")
         self.debug = tk.BooleanVar(root, False)
         self.camera = tk.StringVar(root, "0")
         self.backend = tk.StringVar(root, next(iter(BACKENDS)))
@@ -136,6 +148,8 @@ class DesktopApp:
         root.minsize(820, 570)
         root.configure(background=BG)
         root.protocol("WM_DELETE_WINDOW", self.close)
+        root.bind("<Key-r>", self.clear_selection)
+        root.bind("<Key-R>", self.clear_selection)
         self._style()
         self._layout()
         for control in (self.effect, self.intensity, self.duration, self.debug):
@@ -210,11 +224,14 @@ class DesktopApp:
         ttk.Scale(sidebar, from_=0, to=100, variable=self.intensity).grid(
             row=10, column=0, columnspan=2, sticky="ew", pady=(3, 8))
         ttk.Label(sidebar, text="Estela (ms)").grid(row=11, column=0, sticky="w")
-        self.trail_input = ttk.Combobox(sidebar, textvariable=self.duration, values=("700", "850", "1000"),
+        self.trail_input = ttk.Combobox(sidebar, textvariable=self.duration, values=("850", "1200", "1500"),
                                         state="readonly", width=7)
         self.trail_input.grid(row=11, column=1, sticky="ew", padx=(7, 0))
         ttk.Checkbutton(sidebar, text="Mostrar puntos de las manos", variable=self.debug).grid(
             row=12, column=0, columnspan=2, sticky="w", pady=(6, 0))
+
+        self.reset_button = ttk.Button(sidebar, text="Redefinir cuadro · R", state="disabled", command=self.clear_selection)
+        self.reset_button.grid(row=13, column=0, columnspan=2, sticky="ew", pady=(8, 0))
 
     def _center_preview(self, event) -> None:
         center = (event.width / 2, event.height / 2)
@@ -263,6 +280,7 @@ class DesktopApp:
         self.start_button.configure(state=source_state)
         self.video_button.configure(state=source_state)
         self.stop_button.configure(state="normal" if running else "disabled")
+        self.reset_button.configure(state="normal" if running else "disabled")
         self.camera_input.configure(state=source_state)
         self.backend_input.configure(state="disabled" if running else "readonly")
 
@@ -303,6 +321,10 @@ class DesktopApp:
             self.session.stop()
             self._clear_preview()
             self.stop_button.configure(state="disabled")
+
+    def clear_selection(self, *_unused) -> None:
+        if self.session is not None:
+            self.session.clear_selection()
 
     def close(self) -> None:
         self.closing = True

@@ -62,3 +62,15 @@ def test_zero_loss_duration_disables_on_first_missing_frame():
     assert controller.update(region, 0.0, SHAPE) == region
     assert controller.update(None, 0.1, SHAPE) is None
     assert controller.state is ROIState.IDLE
+
+
+def test_two_l_gesture_accepts_substantial_rotation():
+    radians = np.deg2rad(48)
+    matrix = np.array([[np.cos(radians), -np.sin(radians)],
+                       [np.sin(radians), np.cos(radians)]])
+    rotated = l_hand()
+    rotated[:, :2] = rotated[:, :2] @ matrix.T
+    first = rotated + (155, 160, 0)
+    second = -rotated + (418, 310, 0)
+    assert recognize_rectangle([first, second], SHAPE, GestureConfig()) is not None
+    assert recognize_rectangle([first], SHAPE, GestureConfig()) is None
