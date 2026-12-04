@@ -7,9 +7,10 @@ from math import floor
 import cv2
 import numpy as np
 
+from gesture_filters.config import MAX_SILHOUETTES
 from gesture_filters.effects.sandevistan import TrailConfig, blend_silhouette
 
-LIVE_TRAILS = TrailConfig(duration=5.0, copies=20)
+LIVE_TRAILS = TrailConfig(duration=5.0, copies=MAX_SILHOUETTES)
 PALETTE = np.array(((84, 192, 255), (197, 72, 247), (255, 99, 111), (237, 247, 75)), dtype=np.float32)
 GREEN_AMOUNT = 0.36
 EPSILON = 1e-9

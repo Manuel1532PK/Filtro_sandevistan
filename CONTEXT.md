@@ -26,3 +26,8 @@ Planificado en las fases 15 y 16 de [plan.md](plan.md). La base funcional anteri
 - Reutilizar el cuadro fijo, el temporizador y el control de intensidad. Probar las paletas **Neón** y **Roja**. Cuando el rostro deje de detectarse, los ecos se desvanecen y el tinte y los contornos siguen dentro del cuadro.
 - Puntos de integración: `src/gesture_filters/effects/registry.py` para registrar el filtro, `pipeline.py` para entregar la geometría facial, `selection.py` para el marco y `gui.py` y `app.py` para los controles. La primera tarea es prototipar el efecto con puntos faciales sintéticos y medirlo antes de incorporar el seguimiento real.
 - Referencias consultadas: [CD PROJEKT RED y TRIGGER](https://www.cyberpunk.net/en/edgerunners), [montaje oficial de Netflix](https://www.youtube.com/watch?v=h4VJGNNSQnw) y [guía oficial de MediaPipe Face Landmarker](https://developers.google.com/edge/mediapipe/solutions/vision/face_landmarker?tab=Python).
+
+
+## Interfaz aprobada
+
+El usuario eligió **Interferencia** y el título **Filvistan**. La aplicación conserva el nombre del repositorio y los accesos anteriores. La pantalla de carga se implementa en `src/gesture_filters/startup.py` y el tema en `appearance.py`. La imagen suministrada está en `assets/filvistan-splash.png` en la instalación local. Los clones sin ese archivo muestran un monograma de respaldo.

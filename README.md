@@ -1,4 +1,4 @@
-# Filtro Sandevistan
+# Filvistan
 
 Aplicación local de escritorio. Forma un rectángulo con las puntas de los índices para aplicar estelas temporales o escala de grises dentro de la región. En modo normal se conservan los píxeles de fuera del rectángulo.
 
@@ -19,6 +19,8 @@ Si tu instalación carece de `py`, usa la ruta completa de Python 3.11 con `-m v
 ## Abrir con doble clic
 
 En el Explorador de archivos, abre `Iniciar Filtro Sandevistan.cmd` desde la carpeta del proyecto. Pulsa **Iniciar cámara** o **Abrir video**. Elige el efecto, la intensidad, la duración (1 a 60 segundos) y la cantidad de siluetas (1 a 20). La duración y la cantidad se aplican al próximo cuadro. **Detener** libera la cámara y limpia la vista previa.
+
+La pantalla de inicio muestra el tema Interferencia. Para usar una imagen local en otra instalación, guarda un PNG como `assets/filvistan-splash.png`. Cuando no hay una imagen en esa ubicación, Filvistan muestra su monograma.
 
 Si tu instalación de Python carece de Tkinter, usa **Modificar** en el instalador oficial de Python y añade el componente Tcl/Tk.
 

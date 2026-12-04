@@ -1,6 +1,10 @@
 """Parámetros del reconocimiento y del controlador de región."""
 
 from dataclasses import dataclass
+from pathlib import Path
+
+DEFAULT_MODEL = Path("assets/hand_landmarker.task")
+MAX_SILHOUETTES = 20
 
 
 @dataclass(frozen=True)

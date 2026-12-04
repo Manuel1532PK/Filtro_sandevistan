@@ -11,7 +11,7 @@ import numpy as np
 
 from gesture_filters.tracking import create_detector, to_mp_image
 
-WINDOW = "Filtro Sandevistan - Viabilidad (Esc para salir)"
+WINDOW = "Filvistan - Viabilidad (Esc para salir)"
 BACKENDS = {"dshow": cv2.CAP_DSHOW, "msmf": cv2.CAP_MSMF}
 
 

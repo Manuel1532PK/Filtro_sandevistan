@@ -1,4 +1,4 @@
-"""Ventana de escritorio para usar Filtro Sandevistan con el mouse."""
+"""Ventana de escritorio de Filvistan."""
 
 from dataclasses import dataclass, replace
 from math import isfinite
@@ -8,22 +8,11 @@ from time import perf_counter
 import tkinter as tk
 from tkinter import filedialog, ttk
 
-import cv2
-
-from gesture_filters.camera import BACKENDS, open_capture, read_mirrored, video_timestamp
-from gesture_filters.config import GestureConfig
-from gesture_filters.effects.green import LIVE_TRAILS
-from gesture_filters.pipeline import FrameProcessor
-from gesture_filters.segmentation import PersonSegmenter
-from gesture_filters.tracking import DEFAULT_MODEL, HandTracker
-
-TITLE = "Filtro Sandevistan"
-BG = "#101820"
-PANEL = "#1b2732"
-PREVIEW = "#0a1118"
-TEXT = "#f1f5f9"
-MUTED = "#b0bfcc"
-ACCENT = "#70e4cc"
+from gesture_filters.appearance import (
+    ACCENT, BG, CONTROL, EDGE, MUTED, PANEL, PREVIEW, TEXT, TITLE, animate_button, animations_enabled,
+)
+from gesture_filters.config import DEFAULT_MODEL, MAX_SILHOUETTES, GestureConfig
+from gesture_filters.startup import StartupScreen
 EFFECTS = {"Sandevistan": "sandevistan", "Escala de grises": "gris"}
 STATE_NAMES = {
     "inactivo": "Esperando el gesto",
@@ -40,7 +29,7 @@ class Settings:
     intensity: float
     seconds: int
     debug: bool
-    silhouettes: int = LIVE_TRAILS.copies
+    silhouettes: int = MAX_SILHOUETTES
 
 
 class PreviewSession:
@@ -79,17 +68,30 @@ class PreviewSession:
         try:
             if self._stop.is_set():
                 return
+            import cv2
+
+            from gesture_filters.camera import open_capture
+            from gesture_filters.segmentation import PersonSegmenter
+            from gesture_filters.tracking import HandTracker
+
+            cv2.setNumThreads(1)
             with open_capture(self.source, self.backend) as capture, HandTracker(self.model) as tracker, PersonSegmenter() as segmenter:
                 self._play(capture, tracker, segmenter)
                 if not self._stop.is_set():
                     message = "El video terminó."
-        except (OSError, ValueError, RuntimeError, cv2.error) as exc:
+        except Exception as exc:
             message = f"No se pudo mostrar la fuente. {exc}"
         finally:
             with self._lock:
                 self._message = message
 
     def _play(self, capture, tracker, segmenter) -> None:
+        import cv2
+
+        from gesture_filters.camera import read_mirrored, video_timestamp
+        from gesture_filters.effects.green import LIVE_TRAILS
+        from gesture_filters.pipeline import FrameProcessor
+
         config = GestureConfig(lock_seconds=5.0, expansion=1.25)
         processor = FrameProcessor(self._settings.effect, config, LIVE_TRAILS, segmenter=segmenter)
         is_file = isinstance(self.source, Path)
@@ -133,7 +135,11 @@ class PreviewSession:
 
 class DesktopApp:
     def __init__(self, root: tk.Tk, model: Path = DEFAULT_MODEL) -> None:
+        from gesture_filters.camera import BACKENDS
+
         self.root, self.model = root, model
+        self.backend_names = tuple(BACKENDS)
+        self.animate = animations_enabled()
         self.session = None
         self.closing = False
         self.photo = None
@@ -141,12 +147,12 @@ class DesktopApp:
         self.intensity = tk.DoubleVar(root, 100.0)
         self.intensity_label = tk.StringVar(root, "Intensidad · 100 %")
         self.duration = tk.StringVar(root, "5")
-        self.silhouettes = tk.StringVar(root, str(LIVE_TRAILS.copies))
+        self.silhouettes = tk.StringVar(root, str(MAX_SILHOUETTES))
         self._configured_seconds = 5
-        self._configured_copies = LIVE_TRAILS.copies
+        self._configured_copies = MAX_SILHOUETTES
         self.debug = tk.BooleanVar(root, False)
         self.camera = tk.StringVar(root, "0")
-        self.backend = tk.StringVar(root, next(iter(BACKENDS)))
+        self.backend = tk.StringVar(root, self.backend_names[0])
         self.status = tk.StringVar(root, "Selecciona una cámara o abre un video local.")
         self.source_label = tk.StringVar(root, "Vista previa")
 
@@ -164,22 +170,22 @@ class DesktopApp:
         root.after(25, self._poll)
 
     def _style(self) -> None:
-        style = ttk.Style(self.root)
+        style = self.style = ttk.Style(self.root)
         style.theme_use("clam")
         style.configure(".", font=("Segoe UI", 10), background=PANEL, foreground=TEXT)
-        style.configure("TButton", padding=(12, 8), background="#293a49", borderwidth=0)
-        style.map("TButton", background=[("active", "#364c5d")], foreground=[("disabled", MUTED)])
+        style.configure("TButton", padding=(12, 8), background=CONTROL, borderwidth=1, bordercolor=EDGE)
+        style.map("TButton", background=[("active", "#25384a")], foreground=[("disabled", MUTED)])
         style.configure("Primary.TButton", background=ACCENT, foreground="#0c2a25", font=("Segoe UI Semibold", 10))
-        style.map("Primary.TButton", background=[("disabled", "#375956"), ("active", "#a0f2df")])
-        style.configure("TCombobox", fieldbackground="#293a49", arrowcolor=TEXT, padding=4)
-        style.map("TCombobox", fieldbackground=[("readonly", "#293a49")],
+        style.map("Primary.TButton", background=[("disabled", "#151c26"), ("active", "#a0f2df")])
+        style.configure("TCombobox", fieldbackground=CONTROL, arrowcolor=TEXT, padding=4)
+        style.map("TCombobox", fieldbackground=[("readonly", CONTROL)],
                   foreground=[("readonly", TEXT)], selectforeground=[("readonly", TEXT)],
-                  selectbackground=[("readonly", "#293a49")])
-        style.configure("TSpinbox", fieldbackground="#293a49", arrowcolor=TEXT, padding=3)
-        style.configure("Horizontal.TScale", troughcolor="#375062", background=ACCENT)
-        style.configure("TCheckbutton", indicatorcolor="#293a49", padding=(0, 4))
+                  selectbackground=[("readonly", CONTROL)])
+        style.configure("TSpinbox", fieldbackground=CONTROL, arrowcolor=TEXT, padding=3)
+        style.configure("Horizontal.TScale", troughcolor="#293748", background=ACCENT)
+        style.configure("TCheckbutton", indicatorcolor=CONTROL, padding=(0, 4))
         style.map("TCheckbutton", indicatorcolor=[("selected", ACCENT)], background=[("active", PANEL)])
-        style.configure("TSeparator", background="#344653")
+        style.configure("TSeparator", background=EDGE)
 
     def _layout(self) -> None:
         header = tk.Frame(self.root, bg=BG)
@@ -190,14 +196,15 @@ class DesktopApp:
 
         content = tk.Frame(self.root, bg=BG)
         content.pack(fill="both", expand=True, padx=24, pady=(0, 16))
-        content.columnconfigure(0, weight=1)
+        content.columnconfigure(1, weight=1)
         content.rowconfigure(0, weight=1)
         view = tk.Frame(content, bg=PREVIEW)
-        view.grid(row=0, column=0, sticky="nsew", padx=(0, 14))
+        view.grid(row=0, column=1, sticky="nsew", padx=(14, 0))
         tk.Label(view, textvariable=self.source_label, font=("Segoe UI Semibold", 10),
                  fg=MUTED, bg=PREVIEW, anchor="w").pack(fill="x", padx=14, pady=(10, 3))
         self.canvas = tk.Canvas(view, bg=PREVIEW, highlightthickness=0)
         self.canvas.pack(fill="both", expand=True)
+        self.preview_box = self.canvas.create_rectangle(0, 0, 0, 0, outline=EDGE, dash=(4, 4))
         self.image_item = self.canvas.create_image(0, 0, anchor="center")
         self.placeholder = self.canvas.create_text(0, 0, text="Vista previa detenida",
                                                    font=("Segoe UI", 13), fill=MUTED)
@@ -205,25 +212,27 @@ class DesktopApp:
         tk.Label(view, textvariable=self.status, font=("Segoe UI", 10), fg=TEXT, bg=PREVIEW,
                  wraplength=460, anchor="w", justify="left").pack(fill="x", padx=14, pady=(4, 10))
 
-        sidebar = tk.Frame(content, bg=PANEL, padx=16, pady=12)
-        sidebar.grid(row=0, column=1, sticky="nsew")
+        rail = tk.Frame(content, bg=ACCENT, padx=1)
+        rail.grid(row=0, column=0, sticky="nsew")
+        sidebar = tk.Frame(rail, bg=PANEL, padx=14, pady=10)
+        sidebar.pack(fill="both", expand=True)
         sidebar.columnconfigure((0, 1), weight=1, minsize=111)
         ttk.Label(sidebar, text="Fuente", font=("Segoe UI Semibold", 13)).grid(
             row=0, column=0, columnspan=2, sticky="w", pady=(0, 9))
         self.start_button = ttk.Button(sidebar, text="Iniciar cámara", style="Primary.TButton", command=self.open_camera)
         self.start_button.grid(row=1, column=0, columnspan=2, sticky="ew")
         self.video_button = ttk.Button(sidebar, text="Abrir video…", command=self.open_video)
-        self.video_button.grid(row=2, column=0, columnspan=2, sticky="ew", pady=6)
+        self.video_button.grid(row=2, column=0, sticky="ew", padx=(0, 3), pady=(6, 0))
         self.stop_button = ttk.Button(sidebar, text="Detener", command=self.stop, state="disabled")
-        self.stop_button.grid(row=3, column=0, columnspan=2, sticky="ew")
+        self.stop_button.grid(row=2, column=1, sticky="ew", padx=(3, 0), pady=(6, 0))
         ttk.Label(sidebar, text="Número de cámara").grid(row=4, column=0, sticky="w", pady=(9, 2))
         ttk.Label(sidebar, text="Backend").grid(row=4, column=1, sticky="w", padx=(7, 0), pady=(9, 2))
         self.camera_input = ttk.Spinbox(sidebar, from_=0, to=99, textvariable=self.camera, width=4)
         self.camera_input.grid(row=5, column=0, sticky="ew")
-        self.backend_input = ttk.Combobox(sidebar, textvariable=self.backend, values=tuple(BACKENDS), state="readonly", width=7)
+        self.backend_input = ttk.Combobox(sidebar, textvariable=self.backend, values=self.backend_names, state="readonly", width=7)
         self.backend_input.grid(row=5, column=1, sticky="ew", padx=(7, 0))
 
-        ttk.Separator(sidebar).grid(row=6, column=0, columnspan=2, sticky="ew", pady=13)
+        ttk.Separator(sidebar).grid(row=6, column=0, columnspan=2, sticky="ew", pady=10)
         ttk.Label(sidebar, text="Efecto", font=("Segoe UI Semibold", 13)).grid(row=7, column=0, columnspan=2, sticky="w")
         ttk.Combobox(sidebar, textvariable=self.effect, values=tuple(EFFECTS), state="readonly").grid(
             row=8, column=0, columnspan=2, sticky="ew", pady=(6, 8))
@@ -233,13 +242,15 @@ class DesktopApp:
         ttk.Label(sidebar, text="Duración (s)").grid(row=11, column=0, sticky="w")
         self.duration_input = self._number_input(sidebar, self.duration, 60, row=11)
         ttk.Label(sidebar, text="Siluetas").grid(row=12, column=0, sticky="w", pady=(5, 0))
-        self.trail_input = self._number_input(sidebar, self.silhouettes, LIVE_TRAILS.copies, row=12)
+        self.trail_input = self._number_input(sidebar, self.silhouettes, MAX_SILHOUETTES, row=12)
         ttk.Label(sidebar, text="Se aplica al próximo cuadro", foreground=MUTED).grid(
             row=13, column=0, columnspan=2, sticky="w", pady=(4, 0))
         ttk.Checkbutton(sidebar, text="Mostrar puntos de las manos", variable=self.debug).grid(
             row=14, column=0, columnspan=2, sticky="w", pady=(6, 0))
         self.reset_button = ttk.Button(sidebar, text="Redefinir cuadro · R", state="disabled", command=self.clear_selection)
         self.reset_button.grid(row=15, column=0, columnspan=2, sticky="ew", pady=(8, 0))
+        for button in (self.start_button, self.video_button, self.stop_button, self.reset_button):
+            animate_button(button, self.style, primary=button is self.start_button, animate=self.animate)
 
     def _number_input(self, parent, value, maximum: int, *, row: int):
         def valid(text):
@@ -263,6 +274,8 @@ class DesktopApp:
         center = (event.width / 2, event.height / 2)
         self.canvas.coords(self.image_item, *center)
         self.canvas.coords(self.placeholder, *center)
+        self.canvas.coords(self.preview_box, event.width * 0.19, event.height * 0.20,
+                           event.width * 0.81, event.height * 0.80)
 
     def settings(self) -> Settings:
         self._configured_seconds = int(self.duration.get() or self._configured_seconds)
@@ -315,6 +328,8 @@ class DesktopApp:
         self.backend_input.configure(state="disabled" if running else "readonly")
 
     def _show_frame(self, frame) -> None:
+        import cv2
+
         height, width = frame.shape[:2]
         scale = min(self.canvas.winfo_width() / width, self.canvas.winfo_height() / height)
         size = (max(1, round(width * scale)), max(1, round(height * scale)))
@@ -325,10 +340,12 @@ class DesktopApp:
             self.photo = tk.PhotoImage(master=self.root, data=ppm.tobytes(), format="PPM")
             self.canvas.itemconfigure(self.image_item, image=self.photo)
             self.canvas.itemconfigure(self.placeholder, state="hidden")
+            self.canvas.itemconfigure(self.preview_box, state="hidden")
 
     def _clear_preview(self) -> None:
         self.canvas.itemconfigure(self.image_item, image="")
         self.canvas.itemconfigure(self.placeholder, state="normal")
+        self.canvas.itemconfigure(self.preview_box, state="normal")
         self.photo = None
 
     def _poll(self) -> None:
@@ -362,12 +379,13 @@ class DesktopApp:
 
 
 def main() -> int:
-    cv2.setNumThreads(1)
     root = tk.Tk()
-    DesktopApp(root)
+    root.title(TITLE)
+    root.geometry("1080x660")
+    root.minsize(820, 625)
+    StartupScreen(root, lambda: DesktopApp(root), animate=animations_enabled())
     root.mainloop()
     return 0
-
 
 if __name__ == "__main__":
     raise SystemExit(main())

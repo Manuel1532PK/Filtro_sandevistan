@@ -1,4 +1,4 @@
-"""Captura y procesa video local con Filtro Sandevistan."""
+"""Captura y procesa video local con Filvistan."""
 
 import argparse
 from contextlib import nullcontext
@@ -18,7 +18,7 @@ from gesture_filters.pipeline import FrameProcessor
 from gesture_filters.segmentation import PersonSegmenter
 from gesture_filters.tracking import DEFAULT_MODEL, HandTracker
 
-WINDOW = "Filtro Sandevistan"
+WINDOW = "Filvistan"
 LOG_FIELDS = ("t_ms", "estado", "manos", "x0", "y0", "x1", "y1")
 
 

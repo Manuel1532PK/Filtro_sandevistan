@@ -6,7 +6,7 @@ import cv2
 import mediapipe as mp
 import numpy as np
 
-DEFAULT_MODEL = Path("assets/hand_landmarker.task")
+from gesture_filters.config import DEFAULT_MODEL
 
 
 def create_detector(model_path: Path, mode: mp.tasks.vision.RunningMode):

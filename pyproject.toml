@@ -11,10 +11,11 @@ dependencies = [
     "mediapipe==0.10.21",
     "numpy==1.26.4",
     "opencv-contrib-python==4.11.0.86",
+    "pillow==13.0.0",
 ]
 
 [project.optional-dependencies]
-dev = ["pytest==8.4.2", "pillow==13.0.0"]
+dev = ["pytest==8.4.2"]
 
 [project.scripts]
 sandevistan = "gesture_filters.app:main"

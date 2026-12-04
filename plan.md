@@ -305,3 +305,11 @@ Las dos capturas del usuario muestran ecos desplazados de los ojos y de partes d
 - [ ] Descartar el estado facial al terminar el temporizador, redefinir el cuadro, cambiar la resolución o seleccionar otro filtro. Verificar que el cambio de filtro deja limpio el cuadro y que la cuadrícula y los controles actuales siguen funcionando.
 - [ ] Preparar una comparación con un rostro original o un video autorizado en ambas paletas. Probar cara centrada, movimiento lateral, giro, oclusión, poca luz y entrada y salida del cuadro. Comprobar el recorte, el exterior intacto y el retorno limpio a la toma normal.
 - [ ] Medir FPS y p95 con el filtro activo a 640 × 480. Usar como metas iniciales 20 FPS y 50 ms de p95. Registrar las pruebas sintéticas y la prueba manual del usuario en [docs/validation.md](docs/validation.md).
+
+
+## 13. Interfaz Filvistan — Diseño Interferencia
+
+- [x] Aplicar el diseño **Interferencia** elegido por el usuario. Usar **Filvistan** como título de la pantalla de carga y de la ventana principal. Organizar los controles a la izquierda y la vista previa a la derecha, sobre negro azulado con acentos cian.
+- [x] Añadir una transición de inicio con desplazamiento lateral, parpadeo tenue y bandas de color desfasadas. Usar la imagen proporcionada cuando esté en `assets/filvistan-splash.png`. Mostrar un monograma de Filvistan cuando falte el archivo.
+- [x] Animar la reacción de los botones al pasar el mouse y pulsar. Si Windows tiene desactivados los efectos de animación, mostrar la carga estática y la respuesta visual inmediata de los controles.
+- [x] Verificar la transición de inicio, la distribución con el tamaño mínimo de ventana y los controles de reproducción con un video local.

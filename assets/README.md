@@ -7,3 +7,5 @@ Se utiliza **MediaPipe Hand Landmarker (Full)**, versión 1 con pesos FP16. El a
 - SHA-256 `fbc2a30080c3c557093b5ddfc334698132eb341044ccee322ccf8bcf3607cde1`
 
 El binario se descarga al preparar el entorno y se excluye de Git.
+
+La imagen de inicio local se busca en `assets/filvistan-splash.png`. Ese archivo se excluye de Git.
