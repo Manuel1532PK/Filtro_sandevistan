@@ -1,6 +1,6 @@
 # Plan de desarrollo — Filtros gestuales en tiempo real
 
-Para continuar después del MVP, consulta la [iteración de marco y estelas](#9-siguiente-iteración--marco-de-selección-y-estelas-más-largas) y el [contexto de trabajo](CONTEXT.md).
+Para continuar, consulta el [plan de cuadro fijo y 20 siluetas](#10-siguiente-iteración--cuadro-fijo-y-estela-de-20-siluetas) y el [contexto de trabajo](CONTEXT.md).
 
 ## 1. Visión y alcance
 
@@ -237,3 +237,32 @@ Cuadrado estricto, bloqueo de ROI tras soltar el gesto, selección con una mano,
 - [x] Registrar el aspecto de las siluetas, el alcance medido, los FPS, el p95 y la memoria en la prueba sintética.
 - [ ] Registrar activaciones accidentales y comprobar el mínimo de 20 FPS y el p95 de 50 ms a 640 × 480 con la cámara real y el efecto activo.
 - [ ] Pedir al usuario que valide el gesto, el aspecto y el rendimiento en su cámara. Registrar resultados medidos y ajustes en [docs/validation.md](docs/validation.md).
+
+
+## 10. Siguiente iteración — Cuadro fijo y estela de 20 siluetas
+
+La base es el commit `d3d2c4d`. El usuario quiere conservar la selección visible y mejorar su estabilidad, su tamaño y la apariencia del efecto. La [referencia visual descrita en el contexto](CONTEXT.md) guía el fondo verde y la densidad de las estelas.
+
+### Fase 11 — Cuadro fijo, gesto tolerante y selección más grande
+
+- [ ] Mostrar la cuadrícula como vista previa al reconocer las dos L. Al confirmar el gesto, fijar el cuadro en sus últimas coordenadas suavizadas. Mantenerlo en la misma posición al mover o retirar las manos.
+- [ ] Añadir una acción explícita de reinicio. Probar la tecla `R` para limpiar el cuadro y su historial. Antes de aceptar otro cuadro, esperar a que se suelte el gesto anterior. Mantener `Esc` para salir.
+- [ ] Ampliar la tolerancia al ángulo y la inclinación de los dedos, y admitir flexiones naturales del índice y del pulgar. Probar ambas diagonales y distintos tamaños de mano. Mantener la comprobación de dos manos y de esquinas opuestas para evitar bloqueos por gestos parecidos.
+- [ ] Aumentar la cobertura con un margen alrededor de las esquinas, aplicándolo desde la vista previa. Probar **25 % más de ancho y alto**, centrado en la selección, con recorte al límite de la imagen. Conservar el ancho y el alto libres del marco actual. Verificar que una selección grande pueda llegar a los bordes.
+
+**Aceptación.** El cuadro se bloquea con un gesto cómodo, admite ambas diagonales, sigue fijo tras retirar las manos y se puede redefinir con `R`. La cuadrícula queda dentro del marco. Probar 20 gestos intencionales con inclinaciones variadas y 20 poses distintas como control. Las metas iniciales son al menos 18/20 bloqueos intencionales y como máximo 1/20 accidentales.
+
+### Fase 12 — Fondo verde y 20 fotogramas históricos
+
+- [ ] Componer un fondo verde luminoso con una transición suave a verde turquesa dentro del cuadro, según la imagen adjunta. Mantener la figura actual nítida por delante de las copias. El exterior del cuadro debe conservar la imagen original píxel por píxel.
+- [ ] Evaluar una máscara de primer plano que separe la figura del fondo incluso cuando se queda quieta. Aplicar máscaras coherentes a las copias históricas para evitar duplicar el fondo de la cámara y reducir parpadeos en los bordes. Probar con iluminación variable, oclusiones y movimiento detrás de la figura.
+- [ ] Pasar de ocho a **20 fotogramas históricos distintos**, además del fotograma actual. Dibujar las poses de la más antigua a la más reciente, con opacidad decreciente y una transición de tonos cálidos a violeta, azul y cian.
+- [ ] Probar una ventana de **1.200 ms** y rediseñar el muestreo por tiempo. El historial actual está limitado a 18 entradas y a 15 muestras por segundo. Guardar suficientes muestras para alcanzar 20 copias a 20 y 30 FPS tras llenar el historial. Con FPS más bajos o durante el arranque, mostrar las muestras disponibles sin repetir poses. Limitar el historial por tiempo, capacidad y memoria. Limpiarlo al reiniciar, cambiar de efecto o cambiar de resolución.
+
+**Aceptación.** En una secuencia con una figura en movimiento se usan hasta 20 poses anteriores distintas. Con la figura quieta, la máscara conserva su silueta sobre el verde y las estelas anteriores se desvanecen. El cuadro permanece fijo durante todo el efecto y el reinicio devuelve la imagen original.
+
+### Fase 13 — Validación visual y de rendimiento
+
+- [ ] Comparar la versión de ocho copias con la de 20 usando la misma escena. Incluir arranque, movimiento rápido, figura quieta, cruce del borde y reinicio. Registrar cuántos fotogramas históricos se usan y el alcance temporal medido.
+- [ ] Automatizar los casos de bloqueo y reinicio del cuadro, tolerancia del gesto, expansión cerca de bordes, exterior intacto, figura quieta y selección de 20 muestras distintas. Probar también 20 FPS, 30 FPS y una cadencia irregular.
+- [ ] Medir FPS, p95 y memoria con el efecto activo a 640 × 480 y con un cuadro amplio. Mantener como metas iniciales 20 FPS y p95 de 50 ms. Documentar los resultados sintéticos y los de cámara en [docs/validation.md](docs/validation.md). El usuario realiza la prueba de cámara.

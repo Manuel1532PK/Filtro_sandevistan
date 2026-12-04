@@ -1,23 +1,18 @@
 # Contexto de trabajo — Filtro Sandevistan
 
-Actualizado el 3 de diciembre de 2026.
+Actualizado el 4 de diciembre de 2026.
 
-El usuario confirmó que el MVP original funcionó con su webcam. Esa versión está en el commit `9ac426f`. El [plan](plan.md) documenta la siguiente iteración en las fases 8 a 10. La interfaz y las estelas nuevas ya están implementadas. La prueba con cámara de esta iteración queda pendiente.
+La base implementada está en el commit `d3d2c4d`. El usuario indicó que le gusta la selección con cuadrícula y pidió que se quede fija, que admita gestos menos exactos y que cubra un área mayor. También pidió un fondo verde dentro del cuadro y una estela de 20 fotogramas históricos. Las fases 11 a 13 del [plan](plan.md) detallan los cambios.
 
-## Qué probar primero
+## Próxima tarea
 
-En una consola abierta en la raíz del repositorio:
+Implementar la fase 11. Mostrar la cuadrícula durante la vista previa y fijar la región al confirmar las dos L. El cuadro permanece al soltar las manos. La tecla `R` y el aumento inicial de 25 % son propuestas para validar. Se conserva la forma rectangular del marco actual, con ancho y alto libres. Después, implementar el fondo verde y las 20 siluetas históricas de la fase 12.
 
-```powershell
-.\.venv\Scripts\python.exe -m gesture_filters.app --profile
-```
+La imagen adjunta muestra un fondo verde luminoso que se acerca al turquesa y una figura actual nítida delante de muchas poses anteriores. Las copias pasan de tonos cálidos a violeta, azul y cian. Estos rasgos orientan la comparación visual.
 
-Forma dos L invertidas y mueve cualquiera de los índices. El marco y la cuadrícula deben seguir la selección en modo normal. Mantén el gesto 350 ms para activar el efecto, mueve un brazo o una figura dentro del marco y cruza un borde de la selección. Suelta el gesto para comprobar que el efecto y el marco desaparecen. Variar `--trail-ms 700` o `--trail-ms 1000` permite comparar el alcance. La tecla `D` muestra los puntos de las manos.
+## Datos para retomar
 
-## Dónde continuar
-
-- `roi.py` diferencia la selección que se muestra de la región confirmada que puede recibir el efecto. `selection.py` dibuja la cuadrícula después de la composición y dentro del recorte.
-- `effects/engine.py` toma muestras originales como máximo 15 veces por segundo, elimina las que exceden la ventana temporal y limita el historial a 18. `effects/sandevistan.py` busca hasta 8 muestras por su marca de tiempo y aplica opacidad y color según su antigüedad.
-- El fondo se estima a partir de tres vistas de la región. Los bordes de la figura o los objetos del fondo en movimiento pueden crear contornos adicionales. Si son notorios con la cámara, compara la máscara actual con segmentación de primer plano usando la misma toma y registra el costo de rendimiento.
-- La referencia visual adjunta muestra una figura presente nítida y una secuencia de poses pasadas, con tonos cálidos, magenta, azul y cian. Usa esos rasgos para evaluar el parecido con el usuario.
-- El [README](README.md) contiene los comandos de instalación y pruebas. Registra FPS, p95, memoria y observaciones del gesto en [docs/validation.md](docs/validation.md). Ejecuta la suite con `.\.venv\Scripts\python.exe -m pytest`.
+- `src/gesture_filters/gestures.py` comprueba la geometría de las L. `config.py` define el tamaño mínimo y los tiempos de activación y pérdida. `roi.py` gestiona la vista previa y la región activa. `selection.py` dibuja el marco dentro del cuadro.
+- `src/gesture_filters/effects/sandevistan.py` compone hasta ocho copias con una ventana inicial de 850 ms. `effects/engine.py` limita el historial a 18 entradas y a 15 muestras por segundo. La fase 12 requiere cambiar ese muestreo y evaluar una máscara de figura que funcione en reposo.
+- La base pasó 18 pruebas automatizadas. El perfil sintético anterior registró 33,39 FPS y 38,92 ms p95 a 640 × 480. Usar esas mediciones como referencia y registrar las nuevas en [docs/validation.md](docs/validation.md).
+- El procesamiento es local. El usuario realiza las pruebas con la cámara. Las pruebas automáticas usan fotogramas y puntos sintéticos. Los comandos están en el [README](README.md).
