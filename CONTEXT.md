@@ -16,3 +16,13 @@ La aplicación se abre con `Iniciar Filtro Sandevistan.cmd` o con el acceso dire
 - `roi.py` guarda el plazo de la selección al confirmar el gesto. `gui.py` aplica duración y cantidad al siguiente cuadro.
 - `effects/green.py` programa una captura histórica cada cinco segundos divididos entre la cantidad seleccionada, hasta ocupar los espacios disponibles. Cada captura conserva su tiempo de caducidad. El degradado se mezcla con la toma original y se aplica el detalle de la estela dentro del marco.
 - Las fases 11 a 14 del [plan](plan.md) documentan esta iteración. Consulta [docs/validation.md](docs/validation.md) para ver las comprobaciones locales. El usuario valida en su cámara la respuesta del gesto y los contornos de las figuras en fondos complejos.
+
+
+## Próximo filtro — Cyberpsychosis
+
+Planificado en las fases 15 y 16 de [plan.md](plan.md). La base funcional anterior al filtro es el commit `9e6a521` en `main`.
+
+- Las dos capturas del usuario definen la referencia visual. La primera muestra ojos cian y ecos de contorno magenta con acentos verdes sobre azul oscuro. La segunda muestra ojos repetidos y bordes rojos sobre sombras grafito. El prototipo buscará ecos faciales pequeños y localizados que acompañen a los rasgos de la toma.
+- Reutilizar el cuadro fijo, el temporizador y el control de intensidad. Probar las paletas **Neón** y **Roja**. Cuando el rostro deje de detectarse, los ecos se desvanecen y el tinte y los contornos siguen dentro del cuadro.
+- Puntos de integración: `src/gesture_filters/effects/registry.py` para registrar el filtro, `pipeline.py` para entregar la geometría facial, `selection.py` para el marco y `gui.py` y `app.py` para los controles. La primera tarea es prototipar el efecto con puntos faciales sintéticos y medirlo antes de incorporar el seguimiento real.
+- Referencias consultadas: [CD PROJEKT RED y TRIGGER](https://www.cyberpunk.net/en/edgerunners), [montaje oficial de Netflix](https://www.youtube.com/watch?v=h4VJGNNSQnw) y [guía oficial de MediaPipe Face Landmarker](https://developers.google.com/edge/mediapipe/solutions/vision/face_landmarker?tab=Python).

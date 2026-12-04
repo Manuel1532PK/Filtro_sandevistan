@@ -1,6 +1,6 @@
 # Plan de desarrollo — Filtros gestuales en tiempo real
 
-Para continuar, consulta el [plan de cuadro fijo y 20 siluetas](#10-siguiente-iteración--cuadro-fijo-y-estela-de-20-siluetas) y el [contexto de trabajo](CONTEXT.md).
+Para continuar, consulta el [plan del filtro Cyberpsychosis](#12-nuevo-filtro--cyberpsychosis) y el [contexto de trabajo](CONTEXT.md).
 
 ## 1. Visión y alcance
 
@@ -282,3 +282,26 @@ La base es el commit `d3d2c4d`. El usuario quiere conservar la selección visibl
 - [ ] Verificar en la webcam el aspecto del tinte con fondos claros y oscuros y la fluidez con 20 siluetas y una duración mayor que cinco segundos.
 
 **Aceptación.** Con ocho segundos de efecto y doce siluetas seleccionadas, el cuadro se mantiene fijo durante la cuenta, se aprecian los objetos detrás del tinte y las poses envejecen durante cinco segundos mientras la sesión siga activa. Al llegar a cero, el marco queda disponible para redefinir y la imagen vuelve a su apariencia normal.
+
+
+## 12. Nuevo filtro — Cyberpsychosis
+
+### Fase 15 — Prototipo visual en el cuadro fijo
+
+Las dos capturas del usuario muestran ecos desplazados de los ojos y de partes del rostro. En la primera, el cian ilumina los ojos, el magenta marca las copias de los contornos y aparecen acentos verdes sobre sombras azul oscuro. En la segunda dominan el grafito y los grises fríos, con bordes rojos intensos y ojos repetidos. La lectura para este filtro es una imagen que se desdobla alrededor del rostro mientras la toma original permanece reconocible. El material oficial de la serie sirve como referencia estética. [Sitio de Cyberpunk: Edgerunners](https://www.cyberpunk.net/en/edgerunners) · [Montaje oficial de Netflix](https://www.youtube.com/watch?v=h4VJGNNSQnw)
+
+- [ ] Construir un efecto localizado en el marco actual de las dos L. Conservar el bloqueo, el temporizador de 1 a 60 segundos y la acción **Redefinir cuadro**. El encuadre sigue fijo aunque se deje de hacer el gesto.
+- [ ] Probar dos paletas a partir de las capturas. **Neón** usa sombras azul marino, ojos cian, ecos magenta y un acento verde discreto. **Roja** usa sombras grafito, grises fríos y contornos rojo carmesí. Mantener legibles las expresiones y los objetos.
+- [ ] Separar el efecto en capas. Aplicar primero el color de la escena. Extraer trazos finos de los contornos reales con un umbral ajustable. Superponer uno o dos ecos de los ojos y fragmentos del rostro con máscara suave. Mantener la imagen principal reconocible y suavizar la transición en el borde interior del marco.
+- [ ] Anclar los ecos a los ojos y rasgos detectados en la toma. Medir desplazamientos como proporción de la distancia entre los ojos y suavizar su movimiento a lo largo del tiempo. Probar pequeñas separaciones cromáticas y cambios suaves de brillo para dar profundidad.
+- [ ] Si el rostro sale del marco o queda tapado, desvanecer los ecos faciales y mantener el color y los contornos del cuadro. Comprobar que las manos, los lentes y los objetos brillantes puedan verse sin generar ojos falsos.
+
+**Aceptación.** En un primer plano dentro del cuadro se distinguen los ojos reales y sus ecos durante el movimiento; el efecto sigue el rostro sin desplazar el marco. En ausencia de rostro solo quedan las capas de color y contorno. Los píxeles de fuera del cuadro coinciden con la imagen original.
+
+### Fase 16 — Integración y validación
+
+- [ ] Registrar `cyberpsychosis` como un filtro independiente. Añadirlo al selector de la ventana y de la consola. Reutilizar el control de intensidad y exponer la paleta elegida para este filtro.
+- [ ] Evaluar MediaPipe Face Landmarker en modo video con el entorno fijado del proyecto. Comprobar el modelo, su procedencia y su rendimiento antes de añadirlo. Procesar la geometría facial en memoria, solo cuando el filtro esté activo. Suministrar los puntos al renderizador para que las pruebas de imagen funcionen con puntos sintéticos. [Documentación de Face Landmarker para Python](https://developers.google.com/edge/mediapipe/solutions/vision/face_landmarker?tab=Python)
+- [ ] Descartar el estado facial al terminar el temporizador, redefinir el cuadro, cambiar la resolución o seleccionar otro filtro. Verificar que el cambio de filtro deja limpio el cuadro y que la cuadrícula y los controles actuales siguen funcionando.
+- [ ] Preparar una comparación con un rostro original o un video autorizado en ambas paletas. Probar cara centrada, movimiento lateral, giro, oclusión, poca luz y entrada y salida del cuadro. Comprobar el recorte, el exterior intacto y el retorno limpio a la toma normal.
+- [ ] Medir FPS y p95 con el filtro activo a 640 × 480. Usar como metas iniciales 20 FPS y 50 ms de p95. Registrar las pruebas sintéticas y la prueba manual del usuario en [docs/validation.md](docs/validation.md).
