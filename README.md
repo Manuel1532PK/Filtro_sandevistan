@@ -73,3 +73,8 @@ Consulta [la validación por fase](docs/validation.md) y [las decisiones técnic
 Elige Cyberpsychosis y selecciona la paleta Neón o Roja. Usa el mismo cuadro fijo, intensidad y temporizador. En consola, usa --effect cyberpsychosis --palette roja, o las teclas 3 y P para elegir el filtro y alternar paleta.
 
 En Cyberpsychosis, los controles Pares de ojos, Velocidad e Intensidad de contornos permiten ajustar el resultado en tiempo real.
+
+- **Estela ocular (s)** permite elegir entre 0,25 y 5 segundos (0,6 s al iniciar).
+- **Desplazamiento (%)** permite ajustar la separación y el movimiento de los ecos entre 0 y 150 % (100 % al iniciar).
+
+Los cambios son inmediatos mientras el efecto sigue activo y se detecta el rostro. Los ecos se desvanecen gradualmente y conservan la textura del ojo capturada por la cámara.

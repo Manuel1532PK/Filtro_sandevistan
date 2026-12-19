@@ -100,3 +100,20 @@ def test_moving_head_leaves_eyes_in_previous_camera_position():
     baseline = Cyberpsychosis().apply(current, [], region, .11, face=face, options=CyberOptions(0, 1, 0))
     assert result[47:55, 35:95].mean() > baseline[47:55, 35:95].mean() + 5
     assert effect.samples[-1].center[0] > effect.samples[0].center[0] + 80
+
+    aligned = Cyberpsychosis()
+    aligned.apply(first, [], region, 0, face=old_face)
+    zero = aligned.apply(current, [], region, .11, face=face,
+                         options=CyberOptions(1, 1, 0, displacement=0))
+    np.testing.assert_array_equal(zero[47:55, 35:95], baseline[47:55, 35:95])
+
+    long_trail = Cyberpsychosis()
+    long = CyberOptions(1, 1, 0, trail_seconds=2.0)
+    long_trail.apply(first, [], region, 0, face=old_face, options=long)
+    lingering = long_trail.apply(current, [], region, 1.0, face=face, options=long)
+    assert lingering[47:55, 35:95].mean() > baseline[47:55, 35:95].mean() + 5
+
+    short = CyberOptions(1, 1, 0, trail_seconds=.25)
+    expired = long_trail.apply(current, [], region, 1.1, face=face, options=short)
+    assert all(sample.timestamp >= .85 for sample in long_trail.samples)
+    np.testing.assert_array_equal(expired[47:55, 35:95], baseline[47:55, 35:95])

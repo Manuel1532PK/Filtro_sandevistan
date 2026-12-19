@@ -22,3 +22,5 @@ class CyberOptions:
     echoes: int = 3
     speed: float = 1.0
     contours: float = 1.0
+    trail_seconds: float = 0.6
+    displacement: float = 1.0

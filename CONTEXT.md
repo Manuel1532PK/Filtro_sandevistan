@@ -41,3 +41,7 @@ Los controles de Cyberpsychosis permiten elegir de 0 a 6 pares de ecos, velocida
 Cyberpsychosis ahora utiliza muestras recientes de la imagen real, ecos oculares fotográficos, contornos derivados de la toma y movimiento suave. El historial admite ocho muestras y se limpia al perder el rostro. Los ajustes de interfaz existentes siguen aplicándose al efecto.
 
 La estela de Cyberpsychosis conserva las posiciones históricas de los ojos cuando la cabeza se desplaza. En reposo mantiene la animación suave. Los ecos tienen mayor opacidad, contornos oculares iluminados y textura real.
+
+## Cyberpsychosis — Ajustes de estela ocular
+
+La fase 18 del plan incorpora **Estela ocular (s)** (0,25–5 s, inicial 0,6 s) y **Desplazamiento (%)** (0–150 %, inicial 100 %). Ambos se actualizan durante el cuadro activo desde la interfaz. El historial de ojos admite hasta 80 muestras a intervalos de al menos 65 ms; se descartan según el tiempo elegido y se atenúan los ecos y sus contornos según su antigüedad. El desplazamiento regula la separación histórica y la oscilación localizada. La textura proviene de la cámara. La duración requiere que el efecto y el seguimiento facial permanezcan activos. Pendiente validación manual con webcam.

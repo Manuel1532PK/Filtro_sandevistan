@@ -45,7 +45,7 @@ class Cyberpsychosis:
         self.last_seen = None
         self.last_timestamp = None
         self.phase = 0.0
-        self.samples = deque(maxlen=8)
+        self.samples = deque(maxlen=80)
 
     def _remember(self, image, edges, timestamp, landmarks):
         points = np.rint(landmarks).astype(np.int32)
@@ -99,6 +99,9 @@ class Cyberpsychosis:
                 self.last_seen = timestamp
                 current = self._remember(crop, edges, timestamp, local)
 
+        while self.samples and timestamp - self.samples[0].timestamp >= options.trail_seconds - 1e-9:
+            self.samples.popleft()
+
         fade = max(0., 1 - (timestamp - self.last_seen) / .28) if self.last_seen is not None else 0.
         if fade <= 0:
             self.points = None
@@ -113,26 +116,28 @@ class Cyberpsychosis:
             )
             # Las copias usan textura de fotogramas anteriores y siguen al rostro.
             for index, (direction, reach, opacity, color, delay) in reversed(list(enumerate(echoes[:options.echoes]))):
-                target_time = timestamp - (.085 + index * .065)
+                age_fraction = .85 if options.echoes == 1 else .15 + .70 * index / (options.echoes - 1)
+                target_time = timestamp - age_fraction * options.trail_seconds
                 sample = min(self.samples, key=lambda item: abs(item.timestamp - target_time))
                 angle = self.phase * 1.85 + delay
                 displacement = anchor.center - sample.center
                 motion = min(1., float(np.linalg.norm(displacement)) / max(3., anchor.distance * .30))
                 # Con movimiento, los ecos permanecen en posiciones históricas.
                 # En reposo, se separan suavemente de los ojos actuales.
-                drift = anchor.distance * (1 - .78 * motion)
+                history_weight = motion * min(1.0, options.displacement)
+                drift = anchor.distance * (1 - .78 * motion) * options.displacement
                 dx = direction * drift * reach + drift * .075 * sin(angle)
                 dy = drift * (.12 * sin(angle + .7) + direction * .065)
                 ratio = 1 + (np.clip(anchor.distance / sample.distance, .75, 1.35) - 1) * (1 - motion)
-                matrix = cv2.getRotationMatrix2D(tuple(sample.center), 1.25 * sin(angle), ratio)
-                matrix[:, 2] += displacement * (1 - motion) + (dx, dy)
+                matrix = cv2.getRotationMatrix2D(tuple(sample.center), 1.25 * sin(angle) * options.displacement, ratio)
+                matrix[:, 2] += displacement * (1 - history_weight) + (dx, dy)
                 shifted = cv2.warpAffine(sample.image, matrix, (width, height))
                 sample_gray = cv2.cvtColor(shifted, cv2.COLOR_BGR2GRAY)
                 tint = cv2.transform(sample_gray, np.asarray(color, dtype=np.float32).reshape(3, 1) / 255)
                 shifted = cv2.addWeighted(shifted, .69, tint, .31, 0)
                 mask = cv2.warpAffine(sample.mask, matrix, (width, height))
                 age = max(0., timestamp - sample.timestamp)
-                age_fade = max(.56, 1.0 - age * .75)
+                age_fade = max(0., 1.0 - age / options.trail_seconds) ** .55
                 alpha = mask.astype(np.float32) * (opacity * fade * age_fade / 255)
                 result = cv2.blendLinear(shifted, result, alpha, 1 - alpha)
                 outline = cv2.warpAffine(sample.edges, matrix, (width, height))
@@ -142,7 +147,7 @@ class Cyberpsychosis:
                                        np.ones((2, 2), np.uint8))
                 enhanced = cv2.max(cv2.convertScaleAbs(outline, alpha=.43 / .92), eye_edges)
                 enhanced = cv2.max(enhanced, cv2.convertScaleAbs(rim, alpha=.58))
-                result = colored_lines(result, enhanced, color, .92 * opacity * fade * options.contours)
+                result = colored_lines(result, enhanced, color, .92 * opacity * fade * age_fade * options.contours)
 
             if current is not None:
                 # Restaurar el ojo presente conserva iris, pestañas y expresión.

@@ -154,6 +154,8 @@ class DesktopApp:
         self.eye_echoes = tk.StringVar(root, "3")
         self.animation_speed = tk.StringVar(root, "1.0")
         self.contour_intensity = tk.StringVar(root, "100")
+        self.eye_trail_seconds = tk.StringVar(root, "0.6")
+        self.eye_displacement = tk.StringVar(root, "100")
         self.silhouettes = tk.StringVar(root, str(MAX_SILHOUETTES))
         self._configured_seconds = 5
         self._configured_copies = MAX_SILHOUETTES
@@ -172,7 +174,7 @@ class DesktopApp:
         root.bind("<Key-R>", self.clear_selection)
         self._style()
         self._layout()
-        for control in (self.effect, self.intensity, self.duration, self.silhouettes, self.debug, self.palette, self.eye_echoes, self.animation_speed, self.contour_intensity):
+        for control in (self.effect, self.intensity, self.duration, self.silhouettes, self.debug, self.palette, self.eye_echoes, self.animation_speed, self.contour_intensity, self.eye_trail_seconds, self.eye_displacement):
             control.trace_add("write", self.apply_settings)
         root.after(25, self._poll)
 
@@ -261,6 +263,8 @@ class DesktopApp:
             ("Pares de ojos", self.eye_echoes, tuple(str(i) for i in range(7))),
             ("Velocidad (×)", self.animation_speed, ("0.25", "0.5", "0.75", "1.0", "1.5", "2.0", "3.0")),
             ("Contornos (%)", self.contour_intensity, tuple(str(i) for i in range(0, 101, 10))),
+            ("Estela ocular (s)", self.eye_trail_seconds, ("0.25", "0.5", "0.6", "1.0", "1.5", "2.0", "3.0", "4.0", "5.0")),
+            ("Desplazamiento (%)", self.eye_displacement, tuple(str(i) for i in range(0, 151, 25))),
         )):
             ttk.Label(self.cyber_panel, text=label).grid(row=row, column=0, sticky="w", pady=2)
             ttk.Combobox(self.cyber_panel, textvariable=value, values=choices, state="readonly",
@@ -306,7 +310,8 @@ class DesktopApp:
         return Settings(EFFECTS[self.effect.get()], self.intensity.get() / 100,
                         self._configured_seconds, self.debug.get(), self._configured_copies, "roja" if self.palette.get() == "Roja" else "neon",
                         CyberOptions(int(self.eye_echoes.get()), float(self.animation_speed.get()),
-                                     int(self.contour_intensity.get()) / 100))
+                                     int(self.contour_intensity.get()) / 100,
+                                     float(self.eye_trail_seconds.get()), int(self.eye_displacement.get()) / 100))
 
     def apply_settings(self, *_unused) -> None:
         self.intensity_label.set(f"Intensidad · {self.intensity.get():.0f} %")
@@ -315,7 +320,7 @@ class DesktopApp:
             self.trail_input.grid_remove()
             self.palette_input.grid()
             self.cyber_panel.grid()
-            self.root.minsize(820, 745)
+            self.root.minsize(820, 815)
         else:
             self.option_label.configure(text="Siluetas")
             self.palette_input.grid_remove()

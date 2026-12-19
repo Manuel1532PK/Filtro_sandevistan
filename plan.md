@@ -349,3 +349,11 @@ Las dos capturas del usuario muestran ecos desplazados de los ojos y de partes d
 - [x] Registrar la geometría de cada muestra en la posición detectada de la toma para alinear la máscara con los ojos reales. Atenuar las muestras según su antigüedad.
 - [x] Conservar el temporizador y los controles de cantidad, velocidad e intensidad de contornos. Probar la presencia de ecos en la posición anterior de la cabeza y la igualdad del exterior del cuadro.
 - [ ] Validar la estela y la fluidez sostenida con webcam, incluyendo movimientos rápidos y seis pares de ecos.
+
+## 18. Cyberpsychosis — Duración y desplazamiento de las estelas
+
+- [x] Añadir **Estela ocular (s)**, de 0,25 a 5 segundos, con 0,6 segundos por defecto. Ajustar la antigüedad de los ecos, su transparencia y la caducidad de sus muestras.
+- [x] Añadir **Desplazamiento (%)**, de 0 a 150 %, con 100 % por defecto. Regular la separación y el movimiento suave de los ecos, manteniendo las texturas y las posiciones históricas del rostro.
+- [x] Aplicar ambos controles en tiempo real dentro del cuadro fijo. Conservar el desvanecimiento al perder el rostro y la limpieza al terminar el efecto.
+- [x] Comprobar la caducidad, la alineación con desplazamiento cero y la distribución de los controles en la ventana.
+- [ ] Validar con webcam las duraciones largas, el desplazamiento máximo y la fluidez sostenida.
