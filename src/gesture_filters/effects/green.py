@@ -7,7 +7,7 @@ from math import cos, floor, pi
 import cv2
 import numpy as np
 
-from gesture_filters.config import MAX_SILHOUETTES
+from gesture_filters.config import MAX_SILHOUETTES, SandevistanOptions
 from gesture_filters.effects.sandevistan import TrailConfig, blend_silhouette
 
 LIVE_TRAILS = TrailConfig(duration=5.0, copies=MAX_SILHOUETTES)
@@ -22,11 +22,13 @@ ANIMATION_PERIOD = 0.75
 @dataclass
 class Silhouette:
     timestamp: float
+    animation_start: float
+    bounds: tuple[int, int, int, int]
     frames: list[np.ndarray] = field(default_factory=list)
 
-    def animated_pose(self, timestamp):
+    def animated_pose(self, animation_time):
         # Recorrer ida y vuelta las poses evita el salto al reiniciar.
-        phase = (timestamp - self.timestamp) / ANIMATION_PERIOD
+        phase = (animation_time - self.animation_start) / ANIMATION_PERIOD
         position = (1 - cos(2 * pi * phase)) * .5 * (len(self.frames) - 1)
         left = int(position)
         right = min(left + 1, len(self.frames) - 1)
@@ -40,6 +42,20 @@ def isolated_pose(frame, mask, size):
     premultiplied = cv2.multiply(frame, cv2.merge((alpha, alpha, alpha)), dtype=cv2.CV_8U)
     rgba = cv2.merge((*cv2.split(premultiplied), mask))
     return cv2.resize(rgba, size, interpolation=cv2.INTER_AREA)
+
+
+def anchored_pose(pose, source_bounds, destination_bounds):
+    x, y, width, height = source_bounds
+    _, _, target_width, target_height = destination_bounds
+    scale = min(1.0, target_width / width, target_height / height)
+    size = (min(target_width, max(1, round(width * scale))),
+            min(target_height, max(1, round(height * scale))))
+    crop = pose[y:y + height, x:x + width]
+    fitted = cv2.resize(crop, size, interpolation=cv2.INTER_LINEAR)
+    result = np.zeros((target_height, target_width, 4), dtype=np.uint8)
+    left, top = (target_width - size[0]) // 2, (target_height - size[1]) // 2
+    result[top:top + size[1], left:left + size[0]] = fitted
+    return result
 
 
 def blend_pose(result, pose, color, strength, opacity, shift):
@@ -86,6 +102,8 @@ class GreenTrail:
         self.geometry = None
         self.tint = None
         self.next_capture = None
+        self.animation_time = 0.0
+        self.last_timestamp = None
 
     def _capture_if_ready(self, frame, mask, size, timestamp) -> None:
         if self.next_capture is None:
@@ -95,16 +113,24 @@ class GreenTrail:
             slots = 1 + floor((timestamp + EPSILON - self.next_capture) / step)
             self.next_capture += slots * step
             if cv2.countNonZero(mask):
-                self.history.append(Silhouette(timestamp, [isolated_pose(frame, mask, size)]))
+                pose = isolated_pose(frame, mask, size)
+                bounds = cv2.boundingRect(pose[:, :, 3])
+                x, y, width, height = bounds
+                if width and height:
+                    self.history.append(Silhouette(timestamp, self.animation_time, bounds,
+                                                   [pose[y:y + height, x:x + width].copy()]))
             return
         if self.history:
             latest = self.history[-1]
             elapsed = timestamp - latest.timestamp
             window = min(POSE_WINDOW, step * .8)
             if 0 < elapsed <= window and len(latest.frames) < POSE_FRAMES and cv2.countNonZero(mask):
-                latest.frames.append(isolated_pose(frame, mask, size))
+                pose = isolated_pose(frame, mask, size)
+                bounds = cv2.boundingRect(pose[:, :, 3])
+                if bounds[2] and bounds[3]:
+                    latest.frames.append(anchored_pose(pose, bounds, latest.bounds))
 
-    def render(self, frame, foreground, roi, timestamp):
+    def render(self, frame, foreground, roi, timestamp, options=SandevistanOptions()):
         current = frame[roi.slices]
         mask = foreground[roi.slices]
         height, width = mask.shape
@@ -115,6 +141,9 @@ class GreenTrail:
             self.reset()
             self.geometry = geometry
             self.tint = green_gradient(width, height)
+        if self.last_timestamp is not None:
+            self.animation_time += max(0.0, timestamp - self.last_timestamp) * options.speed
+        self.last_timestamp = timestamp
         while self.history and timestamp + EPSILON >= self.history[0].timestamp + self.config.duration:
             self.history.popleft()
 
@@ -130,7 +159,12 @@ class GreenTrail:
                 index = min(int(hue), len(PALETTE) - 2)
                 color = PALETTE[index] + (hue - index) * (PALETTE[index + 1] - PALETTE[index])
                 opacity = 0.85 * (1.0 - age) ** 0.70
-                blend_pose(result, sample.animated_pose(timestamp), color, strength, opacity, shift)
+                pose = sample.animated_pose(self.animation_time)
+                if options.softness > 0:
+                    pose = cv2.GaussianBlur(pose, (0, 0), .45 + options.softness * 1.35,
+                                            borderType=cv2.BORDER_CONSTANT)
+                x, y, w, h = sample.bounds
+                blend_pose(result[y:y + h, x:x + w], pose, color, strength, opacity, shift)
 
             # Ampliar solo la estela mantiene definidos los detalles del fondo.
             delta = cv2.subtract(result, base, dtype=cv2.CV_16S)

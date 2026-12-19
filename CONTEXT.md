@@ -49,3 +49,7 @@ La fase 18 del plan incorpora **Estela ocular (s)** (0,25–5 s, inicial 0,6 s) 
 ## Sandevistan — Siluetas con animación
 
 La fase 19 sustituye las poses congeladas por secuencias de hasta tres fotogramas reales, interpoladas en un ciclo de 0,75 segundos. Se utiliza alfa premultiplicado para reducir la mezcla del fondo en los bordes al redimensionar. El desfase cromático se limita a píxeles opacos y la máscara de segmentación emplea una transición de confianza suave. Se mantiene la vida de cinco segundos y el máximo de veinte siluetas. Pendiente validación visual en webcam.
+
+## Sandevistan — Controles de animación y posición fija
+
+La fase 20 añade velocidad de siluetas de 0× a 3× (1× inicial) y suavidad de bordes de 0 a 100 % (30 % inicial). Cada silueta conserva los límites de su captura inicial y reproduce las poses posteriores alineadas dentro de esos límites. La fase de animación se acumula con la velocidad elegida. Los cambios de velocidad y suavidad son independientes de la configuración de captura y no reinician las siluetas. El marco de selección sigue fijo hasta redefinirlo. Pendiente validación manual con webcam.

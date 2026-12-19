@@ -11,7 +11,7 @@ from tkinter import filedialog, ttk
 from gesture_filters.appearance import (
     ACCENT, BG, CONTROL, EDGE, MUTED, PANEL, PREVIEW, TEXT, TITLE, animate_button, animations_enabled,
 )
-from gesture_filters.config import CyberOptions, DEFAULT_MODEL, MAX_SILHOUETTES, GestureConfig
+from gesture_filters.config import CyberOptions, DEFAULT_MODEL, MAX_SILHOUETTES, GestureConfig, SandevistanOptions
 from gesture_filters.startup import StartupScreen
 EFFECTS = {"Sandevistan": "sandevistan", "Escala de grises": "gris", "Cyberpsychosis": "cyberpsychosis"}
 STATE_NAMES = {
@@ -32,6 +32,7 @@ class Settings:
     silhouettes: int = MAX_SILHOUETTES
     palette: str = "neon"
     cyber: CyberOptions = CyberOptions()
+    sandevistan: SandevistanOptions = SandevistanOptions()
 
 
 class PreviewSession:
@@ -120,7 +121,7 @@ class PreviewSession:
                 processor.clear_selection()
             if processor.controller.locked_until is None:
                 selected_copies = settings.silhouettes
-            processor.select(settings.effect, replace(LIVE_TRAILS, copies=selected_copies), palette=settings.palette, cyber=settings.cyber)
+            processor.select(settings.effect, replace(LIVE_TRAILS, copies=selected_copies), palette=settings.palette, cyber=settings.cyber, sandevistan=settings.sandevistan)
             result = processor.process(frame, timestamp, tracker, before_capture, captured, settings.intensity, effect_seconds=settings.seconds)
             display = result.preview(settings.debug)
             state = STATE_NAMES[processor.controller.state.value]
@@ -156,6 +157,8 @@ class DesktopApp:
         self.contour_intensity = tk.StringVar(root, "100")
         self.eye_trail_seconds = tk.StringVar(root, "0.6")
         self.eye_displacement = tk.StringVar(root, "100")
+        self.silhouette_speed = tk.StringVar(root, "1.0")
+        self.silhouette_softness = tk.StringVar(root, "30")
         self.silhouettes = tk.StringVar(root, str(MAX_SILHOUETTES))
         self._configured_seconds = 5
         self._configured_copies = MAX_SILHOUETTES
@@ -167,14 +170,14 @@ class DesktopApp:
 
         root.title(TITLE)
         root.geometry("1080x660")
-        root.minsize(820, 625)
+        root.minsize(820, 705)
         root.configure(background=BG)
         root.protocol("WM_DELETE_WINDOW", self.close)
         root.bind("<Key-r>", self.clear_selection)
         root.bind("<Key-R>", self.clear_selection)
         self._style()
         self._layout()
-        for control in (self.effect, self.intensity, self.duration, self.silhouettes, self.debug, self.palette, self.eye_echoes, self.animation_speed, self.contour_intensity, self.eye_trail_seconds, self.eye_displacement):
+        for control in (self.effect, self.intensity, self.duration, self.silhouettes, self.debug, self.palette, self.eye_echoes, self.animation_speed, self.contour_intensity, self.eye_trail_seconds, self.eye_displacement, self.silhouette_speed, self.silhouette_softness):
             control.trace_add("write", self.apply_settings)
         root.after(25, self._poll)
 
@@ -270,6 +273,16 @@ class DesktopApp:
             ttk.Combobox(self.cyber_panel, textvariable=value, values=choices, state="readonly",
                          width=6).grid(row=row, column=1, sticky="e", pady=2)
         self.cyber_panel.grid_remove()
+        self.sandevistan_panel = ttk.Frame(sidebar)
+        self.sandevistan_panel.grid(row=13, column=0, columnspan=2, sticky="ew", pady=(5, 0))
+        self.sandevistan_panel.columnconfigure(0, weight=1)
+        for row, (label, value, choices) in enumerate((
+            ("Velocidad siluetas (×)", self.silhouette_speed, ("0", "0.25", "0.5", "0.75", "1.0", "1.5", "2.0", "3.0")),
+            ("Suavidad bordes (%)", self.silhouette_softness, tuple(str(i) for i in range(0, 101, 10))),
+        )):
+            ttk.Label(self.sandevistan_panel, text=label).grid(row=row, column=0, sticky="w", pady=2)
+            ttk.Combobox(self.sandevistan_panel, textvariable=value, values=choices, state="readonly",
+                         width=6).grid(row=row, column=1, sticky="e", pady=2)
         ttk.Label(sidebar, text="Se aplica al próximo cuadro", foreground=MUTED).grid(
             row=14, column=0, columnspan=2, sticky="w", pady=(4, 0))
         ttk.Checkbutton(sidebar, text="Mostrar puntos de las manos", variable=self.debug).grid(
@@ -311,7 +324,8 @@ class DesktopApp:
                         self._configured_seconds, self.debug.get(), self._configured_copies, "roja" if self.palette.get() == "Roja" else "neon",
                         CyberOptions(int(self.eye_echoes.get()), float(self.animation_speed.get()),
                                      int(self.contour_intensity.get()) / 100,
-                                     float(self.eye_trail_seconds.get()), int(self.eye_displacement.get()) / 100))
+                                     float(self.eye_trail_seconds.get()), int(self.eye_displacement.get()) / 100),
+                        SandevistanOptions(float(self.silhouette_speed.get()), int(self.silhouette_softness.get()) / 100))
 
     def apply_settings(self, *_unused) -> None:
         self.intensity_label.set(f"Intensidad · {self.intensity.get():.0f} %")
@@ -319,13 +333,19 @@ class DesktopApp:
             self.option_label.configure(text="Paleta")
             self.trail_input.grid_remove()
             self.palette_input.grid()
+            self.sandevistan_panel.grid_remove()
             self.cyber_panel.grid()
             self.root.minsize(820, 815)
         else:
             self.option_label.configure(text="Siluetas")
             self.palette_input.grid_remove()
             self.cyber_panel.grid_remove()
-            self.root.minsize(820, 625)
+            if self.effect.get() == "Sandevistan":
+                self.sandevistan_panel.grid()
+                self.root.minsize(820, 705)
+            else:
+                self.sandevistan_panel.grid_remove()
+                self.root.minsize(820, 625)
             self.trail_input.grid()
             self.trail_input.configure(state="normal" if self.effect.get() == "Sandevistan" else "disabled")
         settings = self.settings()

@@ -365,3 +365,12 @@ Las dos capturas del usuario muestran ecos desplazados de los ojos y de partes d
 - [x] Conservar la duración individual de cinco segundos, el límite de veinte siluetas, el cuadro fijo y el fondo verde translúcido.
 - [x] Comprobar la animación, caducidad, recorte y ausencia de contaminación del fondo durante el reescalado. Medir el rendimiento con veinte siluetas.
 - [ ] Validar en webcam el contorno de cabello, manos y ropa durante movimientos rápidos y en fondos complejos.
+
+## 20. Sandevistan — Animación configurable y posición fija
+
+- [x] Añadir **Velocidad siluetas (×)** de 0 a 3, con 1× por defecto. La posición temporal se conserva al cambiar de velocidad y 0× congela la animación.
+- [x] Fijar las coordenadas de cada silueta a los límites de su primera captura. Centrar las poses posteriores y reducirlas si es necesario para mantenerlas dentro de esas coordenadas.
+- [x] Añadir **Suavidad bordes (%)** de 0 a 100 %, con 30 % por defecto. Suavizar conjuntamente la transparencia y el color premultiplicado dentro de los límites propios de cada silueta.
+- [x] Aplicar ambos ajustes durante el efecto, sin reiniciar el historial ni mover el cuadro confirmado.
+- [x] Verificar la pausa, la continuidad temporal, el recorte de las siluetas, la suavidad y la interfaz.
+- [ ] Validar con webcam movimientos rápidos, ropa y cabello a los niveles extremos y con las veinte siluetas activas.

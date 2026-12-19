@@ -132,3 +132,34 @@ def test_resizing_animated_pose_does_not_pull_colors_from_background():
     first[mask > 0] = second[mask > 0] = (90, 120, 200)
     np.testing.assert_array_equal(isolated_pose(first, mask, (71, 49)),
                                   isolated_pose(second, mask, (71, 49)))
+
+
+def test_animation_controls_preserve_the_capture_bounds_and_history():
+    from gesture_filters.config import SandevistanOptions
+    trail = GreenTrail(replace(LIVE_TRAILS, copies=1))
+    roi = ROI(0, 0, 240, 160)
+    background = make_frame()
+    first = background.copy()
+    first[42:90, 35:55] = (42, 116, 227)
+    next_pose = background.copy()
+    next_pose[42:87, 125:138] = (42, 116, 227)
+    person = SyntheticMask()
+    trail.render(first, person.mask(first), roi, 0)
+    sample = trail.history[0]
+    bounds = sample.bounds
+    trail.render(next_pose, person.mask(next_pose), roi, .05)
+    assert len(sample.frames) == 2
+    assert sample.bounds == bounds
+    assert all(pose.shape[:2] == (bounds[3], bounds[2]) for pose in sample.frames)
+    phase = trail.animation_time
+    frozen = SandevistanOptions(0, 0)
+    sharp = trail.render(background, person.mask(background), roi, .2, frozen)
+    soft = trail.render(background, person.mask(background), roi, .2, SandevistanOptions(0, 1))
+    assert trail.animation_time == phase
+    assert trail.history[0] is sample
+    assert not np.array_equal(sharp, soft)
+    baseline = GreenTrail(trail.config).render(background, person.mask(background), roi, .2)
+    np.testing.assert_array_equal(soft[:, 100:], baseline[:, 100:])
+    trail.render(background, person.mask(background), roi, .3, SandevistanOptions(2, .5))
+    assert trail.animation_time == pytest.approx(phase + .2)
+    assert trail.history[0] is sample

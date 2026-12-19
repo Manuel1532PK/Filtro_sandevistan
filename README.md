@@ -47,6 +47,9 @@ La estela mantiene **cada silueta durante cinco segundos**, con un máximo simul
 
 Cada silueta de Sandevistan reproduce hasta tres fotogramas de la cámara en una animación suave mientras permanece visible. Los contornos se mezclan con el fondo con una máscara de transición gradual y el desfase cromático se limita al interior de las figuras.
 
+En la interfaz de Sandevistan, **Velocidad siluetas (×)** permite congelar la animación con 0× o acelerarla hasta 3×. **Suavidad bordes (%)** regula la transición del contorno de 0 a 100 %. Cada silueta conserva la posición de su primera captura y anima las poses dentro de esa región durante el tiempo que permanece visible.
+
+
 
 Si decides usar otra cámara, indica `--camera 1`. Si DirectShow falla con una cámara habilitada, prueba `--backend msmf` y cierra cualquier app que esté usando el dispositivo. El programa procesa las imágenes localmente en memoria y no graba ni transmite el video. El indicador `--gesture-log` guarda un CSV de tiempos y coordenadas solo cuando se solicita.
 

@@ -18,6 +18,12 @@ class GestureConfig:
     expansion: float = 1.0
 
 @dataclass(frozen=True)
+class SandevistanOptions:
+    speed: float = 1.0
+    softness: float = 0.3
+
+
+@dataclass(frozen=True)
 class CyberOptions:
     echoes: int = 3
     speed: float = 1.0

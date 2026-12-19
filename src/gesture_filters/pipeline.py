@@ -6,7 +6,7 @@ from time import perf_counter
 import numpy as np
 
 from gesture_filters.compositor import compose
-from gesture_filters.config import CyberOptions, GestureConfig
+from gesture_filters.config import CyberOptions, GestureConfig, SandevistanOptions
 from gesture_filters.effects.engine import EffectEngine
 from gesture_filters.effects.sandevistan import TrailConfig
 from gesture_filters.gestures import recognize_rectangle
@@ -43,11 +43,14 @@ class FrameProcessor:
         self.face_tracker = face_tracker
         self.palette = "neon"
         self.cyber = CyberOptions()
+        self.sandevistan = SandevistanOptions()
         self.shape = None
 
-    def select(self, name: str, trails: TrailConfig | None = None, *, palette=None, cyber=None) -> None:
+    def select(self, name: str, trails: TrailConfig | None = None, *, palette=None, cyber=None, sandevistan=None) -> None:
         if cyber is not None:
             self.cyber = cyber
+        if sandevistan is not None:
+            self.sandevistan = sandevistan
         if palette is not None:
             self.palette = palette
         if self.face_tracker is not None and name != self.engine.name:
@@ -85,7 +88,7 @@ class FrameProcessor:
                 face = self.face_tracker.detect(frame)
             else:
                 self.face_tracker.reset()
-        crop = self.engine.patch(frame, region, timestamp, foreground, face=face, palette=self.palette, cyber=self.cyber)
+        crop = self.engine.patch(frame, region, timestamp, foreground, face=face, palette=self.palette, cyber=self.cyber, sandevistan=self.sandevistan)
         if self.controller.locked_until is not None:
             intensity *= min(1.0, self.controller.remaining(timestamp) / 0.35)
         effected = perf_counter()
