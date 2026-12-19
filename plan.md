@@ -341,3 +341,11 @@ Las dos capturas del usuario muestran ecos desplazados de los ojos y de partes d
 - [x] Sustituir los trazos faciales geométricos por los bordes detectados en la imagen. Reducir el brillo en el fondo y usar reflejos cromáticos translúcidos.
 - [x] Comprobar el historial acotado, la desaparición de los ecos y la composición a 640 × 480.
 - [ ] Validar el acabado y el rendimiento sostenido con la webcam en diferentes condiciones de iluminación.
+
+## 17. Cyberpsychosis — Estela ocular por movimiento de cabeza
+
+- [x] Mantener los ecos en las coordenadas históricas cuando la cabeza se desplaza, con una transición continua hacia el movimiento suave alrededor del rostro en reposo.
+- [x] Aumentar la separación, opacidad y contraste cromático de las copias. Iluminar los contornos de los ojos con un halo localizado, conservando las texturas de iris y piel.
+- [x] Registrar la geometría de cada muestra en la posición detectada de la toma para alinear la máscara con los ojos reales. Atenuar las muestras según su antigüedad.
+- [x] Conservar el temporizador y los controles de cantidad, velocidad e intensidad de contornos. Probar la presencia de ecos en la posición anterior de la cabeza y la igualdad del exterior del cuadro.
+- [ ] Validar la estela y la fluidez sostenida con webcam, incluyendo movimientos rápidos y seis pares de ecos.

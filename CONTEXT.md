@@ -39,3 +39,5 @@ Cyberpsychosis anima tres pares de ecos oculares y sus contornos luminosos a par
 Los controles de Cyberpsychosis permiten elegir de 0 a 6 pares de ecos, velocidad de 0,25× a 3× e intensidad de contorno de 0 a 100 %. Se aplican al cuadro activo y el ajuste de velocidad mantiene la fase de animación.
 
 Cyberpsychosis ahora utiliza muestras recientes de la imagen real, ecos oculares fotográficos, contornos derivados de la toma y movimiento suave. El historial admite ocho muestras y se limpia al perder el rostro. Los ajustes de interfaz existentes siguen aplicándose al efecto.
+
+La estela de Cyberpsychosis conserva las posiciones históricas de los ojos cuando la cabeza se desplaza. En reposo mantiene la animación suave. Los ecos tienen mayor opacidad, contornos oculares iluminados y textura real.

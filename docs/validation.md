@@ -80,3 +80,5 @@ El 3 de diciembre de 2026, el usuario informó que probó el MVP con la webcam y
 Cyberpsychosis animado: 31 pruebas aprobadas, incluida la variación con un rostro inmóvil. GIF de 72 fotogramas comprobado. En una prueba de 45 fotogramas a 640 × 480 con Face Mesh y composición, Neón obtuvo 44 FPS y 31,17 ms p95, y Roja 48 FPS y 21,98 ms p95. Las cifras excluyen captura y detector de manos. Falta validar la cámara real.
 
 Acabado fotográfico de Cyberpsychosis: 33 pruebas aprobadas. En una secuencia local de 45 fotogramas a 640 × 480, con desplazamiento simulado de una foto y Face Mesh, Neón obtuvo 33,6 FPS y 43,40 ms p95, y Roja 36,7 FPS y 34,78 ms p95. La medición incluye seguimiento facial y composición del efecto. Pendiente prueba en cámara con detección de manos activa.
+
+Estela ocular: 34 pruebas aprobadas, incluida la comprobación de ojos visibles en la posición anterior de la cabeza. En una demostración de 60 fotogramas con una fotografía desplazada, Face Mesh y composición obtuvieron 24,6 FPS y 56,18 ms p95. Se supera el mínimo de 20 FPS pero queda por alcanzar la meta de p95 de 50 ms en esa ejecución. Pendiente la prueba con cámara y detector de manos.

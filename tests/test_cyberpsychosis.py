@@ -73,3 +73,30 @@ def test_real_eye_textures_are_sampled_and_discarded():
     assert np.all(effect.samples[-1].image == 129)
     effect.apply(frame, [], region, 2.0)
     assert not effect.samples
+
+
+def test_moving_head_leaves_eyes_in_previous_camera_position():
+    from gesture_filters.config import CyberOptions
+    from gesture_filters.effects.cyberpsychosis import Cyberpsychosis
+
+    def shot(x):
+        frame = np.full((130, 260, 3), 40, dtype=np.uint8)
+        face = np.full((468, 2), (x, 70), np.float32)
+        for eye, center in zip(EYES, (x - 20, x + 20)):
+            face[eye] = [(center-8, 50), (center-4, 47), (center+4, 47),
+                         (center+8, 50), (center+4, 54), (center-4, 54)]
+            frame[47:55, center-8:center+9] = 230
+            frame[48:54, center-2:center+3] = 15
+        theta = np.linspace(0, 2*np.pi, len(OVAL), endpoint=False)
+        face[OVAL] = np.column_stack((x + 38*np.cos(theta), 70 + 45*np.sin(theta)))
+        return frame, face
+
+    region = ROI(0, 0, 260, 130)
+    effect = Cyberpsychosis()
+    first, old_face = shot(65)
+    effect.apply(first, [], region, 0, face=old_face)
+    current, face = shot(180)
+    result = effect.apply(current, [], region, .11, face=face, options=CyberOptions(1, 1, 0))
+    baseline = Cyberpsychosis().apply(current, [], region, .11, face=face, options=CyberOptions(0, 1, 0))
+    assert result[47:55, 35:95].mean() > baseline[47:55, 35:95].mean() + 5
+    assert effect.samples[-1].center[0] > effect.samples[0].center[0] + 80

@@ -47,20 +47,20 @@ class Cyberpsychosis:
         self.phase = 0.0
         self.samples = deque(maxlen=8)
 
-    def _remember(self, image, edges, timestamp):
-        points = np.rint(self.points).astype(np.int32)
+    def _remember(self, image, edges, timestamp, landmarks):
+        points = np.rint(landmarks).astype(np.int32)
         mask = np.zeros(image.shape[:2], np.uint8)
         for eye in EYES:
             polygon = points[eye]
             center = polygon.mean(axis=0)
-            polygon = np.rint(center + (polygon - center) * (1.35, 1.65)).astype(np.int32)
+            polygon = np.rint(center + (polygon - center) * (1.48, 1.85)).astype(np.int32)
             cv2.fillConvexPoly(mask, polygon, 255, cv2.LINE_AA)
         mask = cv2.GaussianBlur(mask, (7, 7), 1.8)
         oval = np.zeros_like(mask)
         cv2.fillPoly(oval, [points[OVAL]], 255)
         face_edges = cv2.bitwise_and(edges, oval)
-        center = self.points[[33, 263]].mean(axis=0)
-        distance = max(4., float(np.linalg.norm(self.points[33] - self.points[263])))
+        center = landmarks[[33, 263]].mean(axis=0)
+        distance = max(4., float(np.linalg.norm(landmarks[33] - landmarks[263])))
         sample = EyeSample(timestamp, image.copy(), mask, face_edges, center, distance)
         if not self.samples or timestamp - self.samples[-1].timestamp >= .065:
             self.samples.append(sample)
@@ -97,7 +97,7 @@ class Cyberpsychosis:
             if 0 <= center[0] < width and 0 <= center[1] < height:
                 self.points = local if self.points is None else .65 * local + .35 * self.points
                 self.last_seen = timestamp
-                current = self._remember(crop, edges, timestamp)
+                current = self._remember(crop, edges, timestamp, local)
 
         fade = max(0., 1 - (timestamp - self.last_seen) / .28) if self.last_seen is not None else 0.
         if fade <= 0:
@@ -107,29 +107,42 @@ class Cyberpsychosis:
         elif self.samples:
             anchor = current if current is not None else self.samples[-1]
             echoes = (
-                (-1, .23, .69, accent, 0.0), (1, .21, .61, secondary, 2.1),
-                (-1, .38, .48, eyes, 4.0), (1, .36, .43, accent, 1.1),
-                (-1, .49, .36, secondary, 3.2), (1, .47, .32, eyes, 5.3),
+                (-1, .34, .87, accent, 0.0), (1, .30, .81, secondary, 2.1),
+                (-1, .42, .69, eyes, 4.0), (1, .39, .62, accent, 1.1),
+                (-1, .53, .52, secondary, 3.2), (1, .50, .46, eyes, 5.3),
             )
             # Las copias usan textura de fotogramas anteriores y siguen al rostro.
             for index, (direction, reach, opacity, color, delay) in reversed(list(enumerate(echoes[:options.echoes]))):
                 target_time = timestamp - (.085 + index * .065)
                 sample = min(self.samples, key=lambda item: abs(item.timestamp - target_time))
-                angle = self.phase * 1.65 + delay
-                dx = direction * anchor.distance * reach + anchor.distance * .045 * sin(angle)
-                dy = anchor.distance * (.07 * sin(angle + .7) + direction * .055)
-                ratio = np.clip(anchor.distance / sample.distance, .75, 1.35)
-                matrix = cv2.getRotationMatrix2D(tuple(sample.center), .8 * sin(angle), ratio)
-                matrix[:, 2] += anchor.center - sample.center + (dx, dy)
+                angle = self.phase * 1.85 + delay
+                displacement = anchor.center - sample.center
+                motion = min(1., float(np.linalg.norm(displacement)) / max(3., anchor.distance * .30))
+                # Con movimiento, los ecos permanecen en posiciones históricas.
+                # En reposo, se separan suavemente de los ojos actuales.
+                drift = anchor.distance * (1 - .78 * motion)
+                dx = direction * drift * reach + drift * .075 * sin(angle)
+                dy = drift * (.12 * sin(angle + .7) + direction * .065)
+                ratio = 1 + (np.clip(anchor.distance / sample.distance, .75, 1.35) - 1) * (1 - motion)
+                matrix = cv2.getRotationMatrix2D(tuple(sample.center), 1.25 * sin(angle), ratio)
+                matrix[:, 2] += displacement * (1 - motion) + (dx, dy)
                 shifted = cv2.warpAffine(sample.image, matrix, (width, height))
                 sample_gray = cv2.cvtColor(shifted, cv2.COLOR_BGR2GRAY)
                 tint = cv2.transform(sample_gray, np.asarray(color, dtype=np.float32).reshape(3, 1) / 255)
-                shifted = cv2.addWeighted(shifted, .82, tint, .18, 0)
+                shifted = cv2.addWeighted(shifted, .69, tint, .31, 0)
                 mask = cv2.warpAffine(sample.mask, matrix, (width, height))
-                alpha = mask.astype(np.float32) * (opacity * fade / 255)
+                age = max(0., timestamp - sample.timestamp)
+                age_fade = max(.56, 1.0 - age * .75)
+                alpha = mask.astype(np.float32) * (opacity * fade * age_fade / 255)
                 result = cv2.blendLinear(shifted, result, alpha, 1 - alpha)
                 outline = cv2.warpAffine(sample.edges, matrix, (width, height))
-                result = colored_lines(result, outline, color, .52 * opacity * fade * options.contours)
+                eye_edges = cv2.bitwise_and(sample.edges, sample.mask)
+                eye_edges = cv2.warpAffine(eye_edges, matrix, (width, height))
+                rim = cv2.morphologyEx(cv2.compare(mask, 110, cv2.CMP_GT), cv2.MORPH_GRADIENT,
+                                       np.ones((2, 2), np.uint8))
+                enhanced = cv2.max(cv2.convertScaleAbs(outline, alpha=.43 / .92), eye_edges)
+                enhanced = cv2.max(enhanced, cv2.convertScaleAbs(rim, alpha=.58))
+                result = colored_lines(result, enhanced, color, .92 * opacity * fade * options.contours)
 
             if current is not None:
                 # Restaurar el ojo presente conserva iris, pestañas y expresión.
