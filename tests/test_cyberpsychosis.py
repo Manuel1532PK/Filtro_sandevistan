@@ -19,8 +19,12 @@ def test_face_echoes_are_clipped_and_expire(palette):
     base = engine.patch(frame, roi, 0, palette=palette)
     overlay = engine.patch(frame, roi, .1, face=face, palette=palette)
     assert not np.array_equal(base, overlay)
+    moved = engine.patch(frame, roi, .28, face=face, palette=palette)
+    assert not np.array_equal(overlay, moved)
     result = compose(frame, roi, overlay)
     np.testing.assert_array_equal(result[:, :20], frame[:, :20])
-    np.testing.assert_array_equal(base, engine.patch(frame, roi, .4, palette=palette))
+    reference = EffectEngine("cyberpsychosis")
+    reference.patch(frame, roi, 0, palette=palette)
+    np.testing.assert_array_equal(reference.patch(frame, roi, .6, palette=palette), engine.patch(frame, roi, .6, palette=palette))
     engine.patch(frame, None, .5)
     assert engine.effect.points is None

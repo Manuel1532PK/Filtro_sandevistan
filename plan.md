@@ -314,3 +314,12 @@ Las dos capturas del usuario muestran ecos desplazados de los ojos y de partes d
 - [x] Añadir una transición de inicio con desplazamiento lateral, parpadeo tenue y bandas de color desfasadas. Usar la imagen proporcionada cuando esté en `assets/filvistan-splash.png`. Mostrar un monograma de Filvistan cuando falte el archivo.
 - [x] Animar la reacción de los botones al pasar el mouse y pulsar. Si Windows tiene desactivados los efectos de animación, mostrar la carga estática y la respuesta visual inmediata de los controles.
 - [x] Verificar la transición de inicio, la distribución con el tamaño mínimo de ventana y los controles de reproducción con un video local.
+
+## 14. Cyberpsychosis — Ecos animados y contornos luminosos
+
+- [x] Aumentar a tres pares de ojos duplicados, conservando la textura y los rasgos de la toma.
+- [x] Animar de forma continua el desplazamiento lateral y vertical, la escala y la rotación de cada eco, incluso con el rostro quieto.
+- [x] Reforzar los bordes de ojos y rostro con contornos nítidos y un halo de luz. En Neón predomina el cian con magenta y verde. En Roja predominan los rojos y grises fríos.
+- [x] Mantener las animaciones dentro del cuadro y desvanecer los ecos cuando se pierde el rostro.
+- [x] Verificar una secuencia animada con rostro fijo y medir el render a 640 × 480.
+- [ ] Validar con la webcam el aspecto final, los giros de cabeza y las oclusiones.

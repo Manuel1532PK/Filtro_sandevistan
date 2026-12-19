@@ -33,3 +33,5 @@ Planificado en las fases 15 y 16 de [plan.md](plan.md). La base funcional anteri
 El usuario eligió **Interferencia** y el título **Filvistan**. La aplicación conserva el nombre del repositorio y los accesos anteriores. La pantalla de carga se implementa en `src/gesture_filters/startup.py` y el tema en `appearance.py`. La imagen suministrada está en `assets/filvistan-splash.png` en la instalación local. Los clones sin ese archivo muestran un monograma de respaldo.
 
 Cyberpsychosis está integrado en el selector con las paletas Neón y Roja. Face Mesh se carga al activar el filtro y se libera al cambiar de efecto o terminar el temporizador. Queda pendiente la validación manual con webcam.
+
+Cyberpsychosis anima tres pares de ecos oculares y sus contornos luminosos a partir del tiempo de sesión, incluso cuando los puntos faciales permanecen quietos. Se conserva el recorte y la lógica de las paletas Neón y Roja. La prueba manual con webcam queda pendiente.

@@ -76,3 +76,5 @@ El 3 de diciembre de 2026, el usuario informó que probó el MVP con la webcam y
 ## Cyberpsychosis
 
 31 pruebas aprobadas. Se verificó el recorte exterior y la caducidad de los ecos con geometría sintética, y ambas paletas con Face Mesh y una foto local de prueba. A 640 × 480, durante 60 fotogramas por paleta, la detección facial y composición alcanzaron 56,3 FPS y 18,71 ms p95 (Neón), y 57 FPS y 18,64 ms p95 (Roja). Estas mediciones omiten la captura y el detector de manos. El selector y el cambio de paleta se verificaron en Tk. Pendiente validar con webcam.
+
+Cyberpsychosis animado: 31 pruebas aprobadas, incluida la variación con un rostro inmóvil. GIF de 72 fotogramas comprobado. En una prueba de 45 fotogramas a 640 × 480 con Face Mesh y composición, Neón obtuvo 44 FPS y 31,17 ms p95, y Roja 48 FPS y 21,98 ms p95. Las cifras excluyen captura y detector de manos. Falta validar la cámara real.
