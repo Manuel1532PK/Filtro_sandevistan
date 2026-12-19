@@ -71,3 +71,5 @@ Consulta [la validación por fase](docs/validation.md) y [las decisiones técnic
 ## Cyberpsychosis
 
 Elige Cyberpsychosis y selecciona la paleta Neón o Roja. Usa el mismo cuadro fijo, intensidad y temporizador. En consola, usa --effect cyberpsychosis --palette roja, o las teclas 3 y P para elegir el filtro y alternar paleta.
+
+En Cyberpsychosis, los controles Pares de ojos, Velocidad e Intensidad de contornos permiten ajustar el resultado en tiempo real.

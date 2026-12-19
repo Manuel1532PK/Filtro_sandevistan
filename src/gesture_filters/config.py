@@ -16,3 +16,9 @@ class GestureConfig:
     stability_at_480p: int = 24
     lock_seconds: float | None = None
     expansion: float = 1.0
+
+@dataclass(frozen=True)
+class CyberOptions:
+    echoes: int = 3
+    speed: float = 1.0
+    contours: float = 1.0

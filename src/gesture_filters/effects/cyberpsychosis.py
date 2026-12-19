@@ -3,6 +3,7 @@ from math import sin
 
 import cv2
 import numpy as np
+from gesture_filters.config import CyberOptions
 
 PALETTES = {
     "neon": ((47, 12, 13), (252, 240, 66), (238, 30, 250), (51, 253, 115)),
@@ -13,6 +14,8 @@ OVAL = [10, 338, 297, 332, 284, 251, 389, 356, 454, 323, 361, 288, 397, 365, 379
 
 
 def colored_lines(image, mask, color, strength, glow=True):
+    if strength <= 0:
+        return image
     if glow:
         halo = cv2.GaussianBlur(mask, (9, 9), 2)
         glow_matrix = np.asarray(color, dtype=np.float32).reshape(3, 1) * (.65 * strength / 255)
@@ -29,15 +32,17 @@ class Cyberpsychosis:
     def reset(self):
         self.points = None
         self.last_seen = None
-        self.started = None
+        self.last_timestamp = None
+        self.phase = 0.0
 
-    def apply(self, frame, history, roi, timestamp, *, face=None, palette="neon"):
+    def apply(self, frame, history, roi, timestamp, *, face=None, palette="neon", options=CyberOptions()):
         if palette != self.palette:
             self.reset()
             self.palette = palette
-        if self.started is None:
-            self.started = timestamp
-        phase = timestamp - self.started
+        if self.last_timestamp is not None:
+            self.phase += max(0.0, timestamp - self.last_timestamp) * options.speed
+        self.last_timestamp = timestamp
+        phase = self.phase
         shadow, eyes, accent, secondary = PALETTES[palette]
         crop = frame[roi.slices]
         full_height, full_width = crop.shape[:2]
@@ -53,8 +58,8 @@ class Cyberpsychosis:
         edges = cv2.dilate(edges, np.ones((2, 2), np.uint8))
         offset = 1.5 + 1.3 * sin(phase * 2.4)
         displaced = cv2.warpAffine(edges, np.float32([[1, 0, offset], [0, 1, -offset]]), (width, height))
-        result = colored_lines(result, displaced, secondary, .38 + .12 * sin(phase * 2))
-        result = colored_lines(result, edges, accent, .76)
+        result = colored_lines(result, displaced, secondary, (.38 + .12 * sin(phase * 2)) * options.contours)
+        result = colored_lines(result, edges, accent, .76 * options.contours)
 
         if face is not None:
             local = (np.asarray(face, dtype=np.float32) - (roi.x0, roi.y0)) * scale
@@ -82,11 +87,15 @@ class Cyberpsychosis:
         center = self.points[[33, 263]].mean(axis=0)
 
         # Cada eco sigue una órbita suave, con escala y brillo independientes.
-        for direction, reach, opacity, color, delay in (
+        echoes = (
             (-1, .54, .91, accent, 0.0),
             (1, .43, .86, secondary, 2.1),
             (-1, .34, .70, eyes, 4.0),
-        ):
+            (1, .30, .68, accent, 1.1),
+            (-1, .63, .60, secondary, 3.2),
+            (1, .65, .58, eyes, 5.3),
+        )
+        for direction, reach, opacity, color, delay in echoes[:options.echoes]:
             angle = phase * 2.7 + delay
             dx = direction * distance * reach + distance * .16 * sin(angle)
             dy = distance * (.24 * sin(angle + .7) + direction * .15)
@@ -98,11 +107,11 @@ class Cyberpsychosis:
             alpha = cv2.GaussianBlur(mask, (3, 3), 0).astype(np.float32) * (opacity * fade / 255)
             result = cv2.blendLinear(shifted, result, alpha, 1 - alpha)
             rim = cv2.morphologyEx(mask, cv2.MORPH_GRADIENT, np.ones((3, 3), np.uint8))
-            result = colored_lines(result, rim, color, .83 * fade)
+            result = colored_lines(result, rim, color, .83 * fade * options.contours)
             contour = points[OVAL] + (round(dx * .60), round(dy * .60))
             outline = np.zeros_like(mask)
             cv2.polylines(outline, [contour.astype(np.int32)], True, 255, 2, cv2.LINE_AA)
-            result = colored_lines(result, outline, color, opacity * fade)
+            result = colored_lines(result, outline, color, opacity * fade * options.contours)
 
         alpha = cv2.GaussianBlur(eye_mask, (3, 3), 0).astype(np.float32) * (.96 * fade / 255)
         final = cv2.blendLinear(eye_layer, result, alpha, 1 - alpha)

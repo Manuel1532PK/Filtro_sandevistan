@@ -4,6 +4,7 @@ from collections import deque
 
 import numpy as np
 
+from gesture_filters.config import CyberOptions
 from gesture_filters.effects.base import FrameSample
 from gesture_filters.effects.green import GreenTrail
 from gesture_filters.effects.registry import create_effect
@@ -37,7 +38,7 @@ class EffectEngine:
             self.effect = effect
 
     def patch(
-        self, frame: np.ndarray, roi: ROI | None, timestamp: float, foreground: np.ndarray | None = None, *, face=None, palette="neon"
+        self, frame: np.ndarray, roi: ROI | None, timestamp: float, foreground: np.ndarray | None = None, *, face=None, palette="neon", cyber=CyberOptions()
     ) -> np.ndarray | None:
         if self.shape is not None and (roi is None or frame.shape != self.shape):
             self.reset()
@@ -50,7 +51,7 @@ class EffectEngine:
         while self.history and timestamp - self.history[0].timestamp > self.trails.duration + 1e-9:
             self.history.popleft()
         if self.name == "cyberpsychosis":
-            return self.effect.apply(frame, self.history, roi, timestamp, face=face, palette=palette)
+            return self.effect.apply(frame, self.history, roi, timestamp, face=face, palette=palette, options=cyber)
         crop = self.effect.apply(frame, self.history, roi, timestamp)
         if self.name == "sandevistan" and (
             not self.history or timestamp - self.history[-1].timestamp >= SAMPLE_INTERVAL - 1e-9

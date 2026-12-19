@@ -35,3 +35,5 @@ El usuario eligió **Interferencia** y el título **Filvistan**. La aplicación 
 Cyberpsychosis está integrado en el selector con las paletas Neón y Roja. Face Mesh se carga al activar el filtro y se libera al cambiar de efecto o terminar el temporizador. Queda pendiente la validación manual con webcam.
 
 Cyberpsychosis anima tres pares de ecos oculares y sus contornos luminosos a partir del tiempo de sesión, incluso cuando los puntos faciales permanecen quietos. Se conserva el recorte y la lógica de las paletas Neón y Roja. La prueba manual con webcam queda pendiente.
+
+Los controles de Cyberpsychosis permiten elegir de 0 a 6 pares de ecos, velocidad de 0,25× a 3× e intensidad de contorno de 0 a 100 %. Se aplican al cuadro activo y el ajuste de velocidad mantiene la fase de animación.

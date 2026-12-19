@@ -323,3 +323,12 @@ Las dos capturas del usuario muestran ecos desplazados de los ojos y de partes d
 - [x] Mantener las animaciones dentro del cuadro y desvanecer los ecos cuando se pierde el rostro.
 - [x] Verificar una secuencia animada con rostro fijo y medir el render a 640 × 480.
 - [ ] Validar con la webcam el aspecto final, los giros de cabeza y las oclusiones.
+
+## 15. Cyberpsychosis — Controles interactivos
+
+- [x] Añadir un selector de 0 a 6 pares de ojos duplicados, con tres pares por defecto.
+- [x] Añadir un selector de velocidad entre 0,25× y 3×. Conservar la fase temporal acumulada al cambiar la velocidad para evitar saltos.
+- [x] Añadir intensidad de contornos entre 0 y 100 %. Aplicar el ajuste a los bordes, halos y contornos de la escena y del rostro.
+- [x] Aplicar los cambios en el cuadro activo y mostrar estos controles al seleccionar Cyberpsychosis.
+- [x] Comprobar el render con diferentes cantidades, velocidad e intensidad y verificar los controles de la interfaz.
+- [ ] Validar el rendimiento sostenido con seis pares en una sesión de webcam.

@@ -28,3 +28,26 @@ def test_face_echoes_are_clipped_and_expire(palette):
     np.testing.assert_array_equal(reference.patch(frame, roi, .6, palette=palette), engine.patch(frame, roi, .6, palette=palette))
     engine.patch(frame, None, .5)
     assert engine.effect.points is None
+
+
+def test_cyber_options_change_render_and_keep_animation_phase_continuous():
+    from gesture_filters.config import CyberOptions
+    from gesture_filters.effects.cyberpsychosis import Cyberpsychosis
+
+    frame = np.full((120, 160, 3), 120, dtype=np.uint8)
+    roi = ROI(0, 0, 160, 120)
+    face = np.full((468, 2), (80, 60), np.float32)
+    for eye, x in zip(EYES, (60, 100)):
+        face[eye] = [(x-8, 49), (x-4, 46), (x+4, 46), (x+8, 49), (x+4, 52), (x-4, 52)]
+    t = np.linspace(0, 2*np.pi, len(OVAL), endpoint=False)
+    face[OVAL] = np.column_stack((80 + 38*np.cos(t), 60 + 44*np.sin(t)))
+    effect = Cyberpsychosis()
+    no_echo = effect.apply(frame, [], roi, 0, face=face, options=CyberOptions(0, 1, 1))
+    echoes = effect.apply(frame, [], roi, 0, face=face, options=CyberOptions(6, 1, 1))
+    assert not np.array_equal(no_echo, echoes)
+    no_outline = effect.apply(frame, [], roi, 0, face=face, options=CyberOptions(6, 1, 0))
+    assert not np.array_equal(echoes, no_outline)
+    effect.apply(frame, [], roi, 1, face=face, options=CyberOptions(3, .5, 1))
+    assert effect.phase == .5
+    effect.apply(frame, [], roi, 2, face=face, options=CyberOptions(3, 2, 1))
+    assert effect.phase == 2.5
