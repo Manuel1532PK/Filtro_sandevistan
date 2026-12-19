@@ -35,6 +35,10 @@ def test_cyber_options_change_render_and_keep_animation_phase_continuous():
     from gesture_filters.effects.cyberpsychosis import Cyberpsychosis
 
     frame = np.full((120, 160, 3), 120, dtype=np.uint8)
+    frame[43:55, 50:70] = 235
+    frame[43:55, 90:110] = 235
+    frame[46:52, 58:62] = 20
+    frame[46:52, 98:102] = 20
     roi = ROI(0, 0, 160, 120)
     face = np.full((468, 2), (80, 60), np.float32)
     for eye, x in zip(EYES, (60, 100)):
@@ -51,3 +55,21 @@ def test_cyber_options_change_render_and_keep_animation_phase_continuous():
     assert effect.phase == .5
     effect.apply(frame, [], roi, 2, face=face, options=CyberOptions(3, 2, 1))
     assert effect.phase == 2.5
+
+
+def test_real_eye_textures_are_sampled_and_discarded():
+    from gesture_filters.effects.cyberpsychosis import Cyberpsychosis
+
+    effect = Cyberpsychosis()
+    region = ROI(0, 0, 160, 120)
+    face = np.full((468, 2), (80, 60), np.float32)
+    for eye, x in zip(EYES, (60, 100)):
+        face[eye] = [(x-8, 49), (x-4, 46), (x+4, 46), (x+8, 49), (x+4, 52), (x-4, 52)]
+    for index in range(20):
+        frame = np.full((120, 160, 3), 110 + index, np.uint8)
+        effect.apply(frame, [], region, index * .075, face=face)
+        frame.fill(0)
+    assert len(effect.samples) == 8
+    assert np.all(effect.samples[-1].image == 129)
+    effect.apply(frame, [], region, 2.0)
+    assert not effect.samples

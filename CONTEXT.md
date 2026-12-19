@@ -37,3 +37,5 @@ Cyberpsychosis está integrado en el selector con las paletas Neón y Roja. Face
 Cyberpsychosis anima tres pares de ecos oculares y sus contornos luminosos a partir del tiempo de sesión, incluso cuando los puntos faciales permanecen quietos. Se conserva el recorte y la lógica de las paletas Neón y Roja. La prueba manual con webcam queda pendiente.
 
 Los controles de Cyberpsychosis permiten elegir de 0 a 6 pares de ecos, velocidad de 0,25× a 3× e intensidad de contorno de 0 a 100 %. Se aplican al cuadro activo y el ajuste de velocidad mantiene la fase de animación.
+
+Cyberpsychosis ahora utiliza muestras recientes de la imagen real, ecos oculares fotográficos, contornos derivados de la toma y movimiento suave. El historial admite ocho muestras y se limpia al perder el rostro. Los ajustes de interfaz existentes siguen aplicándose al efecto.

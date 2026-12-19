@@ -332,3 +332,12 @@ Las dos capturas del usuario muestran ecos desplazados de los ojos y de partes d
 - [x] Aplicar los cambios en el cuadro activo y mostrar estos controles al seleccionar Cyberpsychosis.
 - [x] Comprobar el render con diferentes cantidades, velocidad e intensidad y verificar los controles de la interfaz.
 - [ ] Validar el rendimiento sostenido con seis pares en una sesión de webcam.
+
+## 16. Cyberpsychosis — Acabado fotográfico
+
+- [x] Conservar los detalles, el color de piel y la textura de la cámara mediante una gradación moderada y la composición de diferencias a resolución completa.
+- [x] Usar hasta ocho muestras recientes de la toma real para los ecos oculares. Mantener visibles las pupilas, las pestañas y la expresión presente.
+- [x] Reducir la oscilación, la rotación y el desplazamiento exagerados. Mantener los controles de cantidad, velocidad y contornos.
+- [x] Sustituir los trazos faciales geométricos por los bordes detectados en la imagen. Reducir el brillo en el fondo y usar reflejos cromáticos translúcidos.
+- [x] Comprobar el historial acotado, la desaparición de los ecos y la composición a 640 × 480.
+- [ ] Validar el acabado y el rendimiento sostenido con la webcam en diferentes condiciones de iluminación.
