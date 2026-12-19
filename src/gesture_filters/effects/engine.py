@@ -37,7 +37,7 @@ class EffectEngine:
             self.effect = effect
 
     def patch(
-        self, frame: np.ndarray, roi: ROI | None, timestamp: float, foreground: np.ndarray | None = None
+        self, frame: np.ndarray, roi: ROI | None, timestamp: float, foreground: np.ndarray | None = None, *, face=None, palette="neon"
     ) -> np.ndarray | None:
         if self.shape is not None and (roi is None or frame.shape != self.shape):
             self.reset()
@@ -49,6 +49,8 @@ class EffectEngine:
             return self.green.render(frame, foreground, roi, timestamp)
         while self.history and timestamp - self.history[0].timestamp > self.trails.duration + 1e-9:
             self.history.popleft()
+        if self.name == "cyberpsychosis":
+            return self.effect.apply(frame, self.history, roi, timestamp, face=face, palette=palette)
         crop = self.effect.apply(frame, self.history, roi, timestamp)
         if self.name == "sandevistan" and (
             not self.history or timestamp - self.history[-1].timestamp >= SAMPLE_INTERVAL - 1e-9

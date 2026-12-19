@@ -13,7 +13,7 @@ from gesture_filters.appearance import (
 )
 from gesture_filters.config import DEFAULT_MODEL, MAX_SILHOUETTES, GestureConfig
 from gesture_filters.startup import StartupScreen
-EFFECTS = {"Sandevistan": "sandevistan", "Escala de grises": "gris"}
+EFFECTS = {"Sandevistan": "sandevistan", "Escala de grises": "gris", "Cyberpsychosis": "cyberpsychosis"}
 STATE_NAMES = {
     "inactivo": "Esperando el gesto",
     "candidato": "Confirmando la selección",
@@ -30,6 +30,7 @@ class Settings:
     seconds: int
     debug: bool
     silhouettes: int = MAX_SILHOUETTES
+    palette: str = "neon"
 
 
 class PreviewSession:
@@ -72,11 +73,12 @@ class PreviewSession:
 
             from gesture_filters.camera import open_capture
             from gesture_filters.segmentation import PersonSegmenter
+            from gesture_filters.face_tracking import FaceTracker
             from gesture_filters.tracking import HandTracker
 
             cv2.setNumThreads(1)
-            with open_capture(self.source, self.backend) as capture, HandTracker(self.model) as tracker, PersonSegmenter() as segmenter:
-                self._play(capture, tracker, segmenter)
+            with open_capture(self.source, self.backend) as capture, HandTracker(self.model) as tracker, PersonSegmenter() as segmenter, FaceTracker() as face_tracker:
+                self._play(capture, tracker, segmenter, face_tracker)
                 if not self._stop.is_set():
                     message = "El video terminó."
         except Exception as exc:
@@ -85,7 +87,7 @@ class PreviewSession:
             with self._lock:
                 self._message = message
 
-    def _play(self, capture, tracker, segmenter) -> None:
+    def _play(self, capture, tracker, segmenter, face_tracker) -> None:
         import cv2
 
         from gesture_filters.camera import read_mirrored, video_timestamp
@@ -93,7 +95,7 @@ class PreviewSession:
         from gesture_filters.pipeline import FrameProcessor
 
         config = GestureConfig(lock_seconds=5.0, expansion=1.25)
-        processor = FrameProcessor(self._settings.effect, config, LIVE_TRAILS, segmenter=segmenter)
+        processor = FrameProcessor(self._settings.effect, config, LIVE_TRAILS, segmenter=segmenter, face_tracker=face_tracker)
         is_file = isinstance(self.source, Path)
         fps = capture.get(cv2.CAP_PROP_FPS)
         fps = fps if isfinite(fps) and fps > 0 else 30.0
@@ -117,7 +119,7 @@ class PreviewSession:
                 processor.clear_selection()
             if processor.controller.locked_until is None:
                 selected_copies = settings.silhouettes
-            processor.select(settings.effect, replace(LIVE_TRAILS, copies=selected_copies))
+            processor.select(settings.effect, replace(LIVE_TRAILS, copies=selected_copies), palette=settings.palette)
             result = processor.process(frame, timestamp, tracker, before_capture, captured, settings.intensity, effect_seconds=settings.seconds)
             display = result.preview(settings.debug)
             state = STATE_NAMES[processor.controller.state.value]
@@ -147,6 +149,7 @@ class DesktopApp:
         self.intensity = tk.DoubleVar(root, 100.0)
         self.intensity_label = tk.StringVar(root, "Intensidad · 100 %")
         self.duration = tk.StringVar(root, "5")
+        self.palette = tk.StringVar(root, "Neón")
         self.silhouettes = tk.StringVar(root, str(MAX_SILHOUETTES))
         self._configured_seconds = 5
         self._configured_copies = MAX_SILHOUETTES
@@ -165,7 +168,7 @@ class DesktopApp:
         root.bind("<Key-R>", self.clear_selection)
         self._style()
         self._layout()
-        for control in (self.effect, self.intensity, self.duration, self.silhouettes, self.debug):
+        for control in (self.effect, self.intensity, self.duration, self.silhouettes, self.debug, self.palette):
             control.trace_add("write", self.apply_settings)
         root.after(25, self._poll)
 
@@ -241,8 +244,12 @@ class DesktopApp:
             row=10, column=0, columnspan=2, sticky="ew", pady=(3, 8))
         ttk.Label(sidebar, text="Duración (s)").grid(row=11, column=0, sticky="w")
         self.duration_input = self._number_input(sidebar, self.duration, 60, row=11)
-        ttk.Label(sidebar, text="Siluetas").grid(row=12, column=0, sticky="w", pady=(5, 0))
+        self.option_label = ttk.Label(sidebar, text="Siluetas")
+        self.option_label.grid(row=12, column=0, sticky="w", pady=(5, 0))
         self.trail_input = self._number_input(sidebar, self.silhouettes, MAX_SILHOUETTES, row=12)
+        self.palette_input = ttk.Combobox(sidebar, textvariable=self.palette, values=("Neón", "Roja"), state="readonly", width=7)
+        self.palette_input.grid(row=12, column=1, sticky="ew", padx=(7, 0))
+        self.palette_input.grid_remove()
         ttk.Label(sidebar, text="Se aplica al próximo cuadro", foreground=MUTED).grid(
             row=13, column=0, columnspan=2, sticky="w", pady=(4, 0))
         ttk.Checkbutton(sidebar, text="Mostrar puntos de las manos", variable=self.debug).grid(
@@ -281,11 +288,19 @@ class DesktopApp:
         self._configured_seconds = int(self.duration.get() or self._configured_seconds)
         self._configured_copies = int(self.silhouettes.get() or self._configured_copies)
         return Settings(EFFECTS[self.effect.get()], self.intensity.get() / 100,
-                        self._configured_seconds, self.debug.get(), self._configured_copies)
+                        self._configured_seconds, self.debug.get(), self._configured_copies, "roja" if self.palette.get() == "Roja" else "neon")
 
     def apply_settings(self, *_unused) -> None:
         self.intensity_label.set(f"Intensidad · {self.intensity.get():.0f} %")
-        self.trail_input.configure(state="normal" if self.effect.get() == "Sandevistan" else "disabled")
+        if self.effect.get() == "Cyberpsychosis":
+            self.option_label.configure(text="Paleta")
+            self.trail_input.grid_remove()
+            self.palette_input.grid()
+        else:
+            self.option_label.configure(text="Siluetas")
+            self.palette_input.grid_remove()
+            self.trail_input.grid()
+            self.trail_input.configure(state="normal" if self.effect.get() == "Sandevistan" else "disabled")
         settings = self.settings()
         if self.session is not None:
             self.session.configure(settings)

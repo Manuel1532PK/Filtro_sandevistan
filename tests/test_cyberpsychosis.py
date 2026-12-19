@@ -1,0 +1,26 @@
+import numpy as np
+import pytest
+from gesture_filters.effects.engine import EffectEngine
+from gesture_filters.effects.cyberpsychosis import EYES, OVAL
+from gesture_filters.compositor import compose
+from gesture_filters.roi import ROI
+
+
+@pytest.mark.parametrize("palette", ["neon", "roja"])
+def test_face_echoes_are_clipped_and_expire(palette):
+    frame = np.full((120, 160, 3), 110, dtype=np.uint8)
+    roi = ROI(20, 10, 140, 110)
+    face = np.full((468, 2), (80, 60), np.float32)
+    for eye, x in zip(EYES, (60, 100)):
+        face[eye] = [(x-8, 49), (x-4, 46), (x+4, 46), (x+8, 49), (x+4, 52), (x-4, 52)]
+    phase = np.linspace(0, 2*np.pi, len(OVAL), endpoint=False)
+    face[OVAL] = np.column_stack((80 + 38*np.cos(phase), 60 + 44*np.sin(phase)))
+    engine = EffectEngine("cyberpsychosis")
+    base = engine.patch(frame, roi, 0, palette=palette)
+    overlay = engine.patch(frame, roi, .1, face=face, palette=palette)
+    assert not np.array_equal(base, overlay)
+    result = compose(frame, roi, overlay)
+    np.testing.assert_array_equal(result[:, :20], frame[:, :20])
+    np.testing.assert_array_equal(base, engine.patch(frame, roi, .4, palette=palette))
+    engine.patch(frame, None, .5)
+    assert engine.effect.points is None

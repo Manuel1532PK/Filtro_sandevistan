@@ -16,6 +16,7 @@ from gesture_filters.effects.registry import EFFECTS
 from gesture_filters.effects.sandevistan import TrailConfig
 from gesture_filters.pipeline import FrameProcessor
 from gesture_filters.segmentation import PersonSegmenter
+from gesture_filters.face_tracking import FaceTracker
 from gesture_filters.tracking import DEFAULT_MODEL, HandTracker
 
 WINDOW = "Filvistan"
@@ -36,6 +37,7 @@ def parse_args(argv=None):
     parser.add_argument("--profile", action="store_true", help="Mostrar tiempos por etapa al terminar.")
     parser.add_argument("--gesture-log", type=Path, help="Crear un CSV de tiempos y coordenadas, sin imágenes.")
     parser.add_argument("--effect", choices=EFFECTS, default="sandevistan")
+    parser.add_argument("--palette", choices=("neon", "roja"), default="neon")
     parser.add_argument("--intensity", type=float, default=1.0, help="Mezcla del efecto entre 0 y 1.")
     parser.add_argument("--feather", type=int, default=8, help="Ancho en píxeles del borde suave interior.")
     parser.add_argument("--rgb-shift", type=int, default=3, help="Desplazamiento cromático entre 0 y 12 px.")
@@ -71,7 +73,7 @@ def parse_args(argv=None):
     return parser, args
 
 
-def run_session(args, capture, source, tracker, log_file, segmenter=None) -> None:
+def run_session(args, capture, source, tracker, log_file, segmenter=None, face_tracker=None) -> None:
     config = GestureConfig(
         min_size_at_480p=args.min_roi,
         activation_seconds=args.activation_ms / 1000,
@@ -81,7 +83,8 @@ def run_session(args, capture, source, tracker, log_file, segmenter=None) -> Non
         expansion=1.25,
     )
     trails = TrailConfig(duration=args.trail_ms / 1000, copies=args.silhouettes, rgb_shift=args.rgb_shift, tint_strength=args.tint)
-    processor = FrameProcessor(args.effect, config, trails, args.feather, segmenter)
+    processor = FrameProcessor(args.effect, config, trails, args.feather, segmenter, face_tracker)
+    processor.select(args.effect, palette=args.palette)
     metrics = processor.metrics
     source_fps = capture.get(cv2.CAP_PROP_FPS)
     if not isfinite(source_fps) or source_fps <= 0:
@@ -126,6 +129,10 @@ def run_session(args, capture, source, tracker, log_file, segmenter=None) -> Non
                     processor.select("sandevistan")
                 elif key == ord("2"):
                     processor.select("gris")
+                elif key == ord("3"):
+                    processor.select("cyberpsychosis")
+                elif key == ord("p"):
+                    processor.select(processor.engine.name, palette="roja" if processor.palette == "neon" else "neon")
                 elif key in (ord("+"), ord("=")):
                     intensity = round(min(1.0, intensity + 0.1), 2)
                 elif key in (ord("-"), ord("_")):
@@ -163,7 +170,7 @@ def main(argv=None) -> int:
     window_open = False
     try:
         segmentation = nullcontext() if args.viewer_only else PersonSegmenter()
-        with open_capture(source, args.backend) as capture, tracker as hands, segmentation as segmenter:
+        with open_capture(source, args.backend) as capture, tracker as hands, segmentation as segmenter, FaceTracker() as face_tracker:
             if not args.headless:
                 cv2.namedWindow(WINDOW)
                 window_open = True
@@ -173,7 +180,7 @@ def main(argv=None) -> int:
                 "x", encoding="utf-8", newline=""
             )
             with log as log_file:
-                run_session(args, capture, source, hands, log_file, segmenter)
+                run_session(args, capture, source, hands, log_file, segmenter, face_tracker)
     except (OSError, RuntimeError, ValueError, cv2.error) as exc:
         parser.exit(1, f"Error de ejecución: {exc}\n")
     except KeyboardInterrupt:

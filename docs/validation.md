@@ -72,3 +72,7 @@ El 3 de diciembre de 2026, el usuario informó que probó el MVP con la webcam y
 - Pasaron 29 pruebas automatizadas. Se comprobó un temporizador de nueve segundos, el vencimiento de una silueta justo al quinto segundo, los límites de 7 y 20 copias con distintos FPS y el fondo original visible dentro del marco.
 - La interfaz se verificó con un video local. Se cambiaron la duración y la cantidad desde la ventana, se comprobó el estado de los controles y se detuvo la reproducción.
 - La demostración usa ocho segundos de efecto y doce siluetas. Los detalles de la estantería y la planta siguen visibles bajo el verde. Queda pendiente verificar con webcam escenas reales de alto contraste, figuras parcialmente ocultas y rendimiento sostenido con 20 siluetas.
+
+## Cyberpsychosis
+
+31 pruebas aprobadas. Se verificó el recorte exterior y la caducidad de los ecos con geometría sintética, y ambas paletas con Face Mesh y una foto local de prueba. A 640 × 480, durante 60 fotogramas por paleta, la detección facial y composición alcanzaron 56,3 FPS y 18,71 ms p95 (Neón), y 57 FPS y 18,64 ms p95 (Roja). Estas mediciones omiten la captura y el detector de manos. El selector y el cambio de paleta se verificaron en Tk. Pendiente validar con webcam.

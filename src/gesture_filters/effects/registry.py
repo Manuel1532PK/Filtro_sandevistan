@@ -1,6 +1,7 @@
 """Selección de efectos por identificador."""
 
 import cv2
+from gesture_filters.effects.cyberpsychosis import Cyberpsychosis
 
 from gesture_filters.effects.base import Effect
 from gesture_filters.effects.sandevistan import Sandevistan, TrailConfig
@@ -15,7 +16,7 @@ class Grayscale:
         pass
 
 
-EFFECTS = {"sandevistan": Sandevistan, "gris": Grayscale}
+EFFECTS = {"sandevistan": Sandevistan, "gris": Grayscale, "cyberpsychosis": Cyberpsychosis}
 
 
 def create_effect(name: str, trails: TrailConfig = TrailConfig()) -> Effect:
