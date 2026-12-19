@@ -25,7 +25,9 @@ class PersonSegmenter:
         image = cv2.resize(frame, size, interpolation=cv2.INTER_AREA) if scale < 1 else frame
         rgb = cv2.cvtColor(image, cv2.COLOR_BGR2RGB)
         confidence = self.model.process(rgb).segmentation_mask
-        alpha = np.clip((confidence - 0.25) * (255 / 0.53), 0, 255).astype(np.uint8)
+        alpha = np.clip((confidence - 0.35) / 0.45, 0, 1)
+        # Una transición suave elimina el halo de baja confianza del contorno.
+        alpha = np.rint(255 * alpha * alpha * (3 - 2 * alpha)).astype(np.uint8)
         if scale < 1:
             return cv2.resize(alpha, (width, height), interpolation=cv2.INTER_LINEAR)
         return alpha

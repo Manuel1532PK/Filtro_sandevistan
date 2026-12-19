@@ -45,3 +45,7 @@ La estela de Cyberpsychosis conserva las posiciones históricas de los ojos cuan
 ## Cyberpsychosis — Ajustes de estela ocular
 
 La fase 18 del plan incorpora **Estela ocular (s)** (0,25–5 s, inicial 0,6 s) y **Desplazamiento (%)** (0–150 %, inicial 100 %). Ambos se actualizan durante el cuadro activo desde la interfaz. El historial de ojos admite hasta 80 muestras a intervalos de al menos 65 ms; se descartan según el tiempo elegido y se atenúan los ecos y sus contornos según su antigüedad. El desplazamiento regula la separación histórica y la oscilación localizada. La textura proviene de la cámara. La duración requiere que el efecto y el seguimiento facial permanezcan activos. Pendiente validación manual con webcam.
+
+## Sandevistan — Siluetas con animación
+
+La fase 19 sustituye las poses congeladas por secuencias de hasta tres fotogramas reales, interpoladas en un ciclo de 0,75 segundos. Se utiliza alfa premultiplicado para reducir la mezcla del fondo en los bordes al redimensionar. El desfase cromático se limita a píxeles opacos y la máscara de segmentación emplea una transición de confianza suave. Se mantiene la vida de cinco segundos y el máximo de veinte siluetas. Pendiente validación visual en webcam.

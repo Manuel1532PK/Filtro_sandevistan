@@ -45,6 +45,9 @@ Con la ventana enfocada, sitúa un índice en la esquina superior izquierda apun
 
 La estela mantiene **cada silueta durante cinco segundos**, con un máximo simultáneo configurable. Al acabar el tiempo general se limpia la estela. Para ver todo el ciclo de las copias, elige una duración del efecto superior a cinco segundos. El verde se mezcla con el fondo original y conserva sus detalles. En la consola usa `--effect-seconds 8 --silhouettes 12` para ajustar ambos valores.
 
+Cada silueta de Sandevistan reproduce hasta tres fotogramas de la cámara en una animación suave mientras permanece visible. Los contornos se mezclan con el fondo con una máscara de transición gradual y el desfase cromático se limita al interior de las figuras.
+
+
 Si decides usar otra cámara, indica `--camera 1`. Si DirectShow falla con una cámara habilitada, prueba `--backend msmf` y cierra cualquier app que esté usando el dispositivo. El programa procesa las imágenes localmente en memoria y no graba ni transmite el video. El indicador `--gesture-log` guarda un CSV de tiempos y coordenadas solo cuando se solicita.
 
 ## Pruebas manuales con cámara

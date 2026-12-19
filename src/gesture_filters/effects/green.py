@@ -1,8 +1,8 @@
 """Siluetas de duración fija sobre el fondo real con iluminación verde."""
 
 from collections import deque
-from dataclasses import dataclass
-from math import floor
+from dataclasses import dataclass, field
+from math import cos, floor, pi
 
 import cv2
 import numpy as np
@@ -14,13 +14,58 @@ LIVE_TRAILS = TrailConfig(duration=5.0, copies=MAX_SILHOUETTES)
 PALETTE = np.array(((84, 192, 255), (197, 72, 247), (255, 99, 111), (237, 247, 75)), dtype=np.float32)
 GREEN_AMOUNT = 0.36
 EPSILON = 1e-9
+POSE_FRAMES = 3
+POSE_WINDOW = 0.14
+ANIMATION_PERIOD = 0.75
 
 
-@dataclass(frozen=True)
+@dataclass
 class Silhouette:
     timestamp: float
-    frame: np.ndarray
-    alpha: np.ndarray
+    frames: list[np.ndarray] = field(default_factory=list)
+
+    def animated_pose(self, timestamp):
+        # Recorrer ida y vuelta las poses evita el salto al reiniciar.
+        phase = (timestamp - self.timestamp) / ANIMATION_PERIOD
+        position = (1 - cos(2 * pi * phase)) * .5 * (len(self.frames) - 1)
+        left = int(position)
+        right = min(left + 1, len(self.frames) - 1)
+        fraction = position - left
+        return cv2.addWeighted(self.frames[left], 1 - fraction, self.frames[right], fraction, 0)
+
+
+def isolated_pose(frame, mask, size):
+    # Premultiplicar antes de reducir evita arrastrar el color del fondo al borde.
+    alpha = mask.astype(np.float32) / 255
+    premultiplied = cv2.multiply(frame, cv2.merge((alpha, alpha, alpha)), dtype=cv2.CV_8U)
+    rgba = cv2.merge((*cv2.split(premultiplied), mask))
+    return cv2.resize(rgba, size, interpolation=cv2.INTER_AREA)
+
+
+def blend_pose(result, pose, color, strength, opacity, shift):
+    alpha = pose[:, :, 3]
+    x, y, width, height = cv2.boundingRect(alpha)
+    if not width:
+        return
+    bounds = np.s_[y:y + height, x:x + width]
+    pixels = pose[bounds][:, :, :3]
+    if shift:
+        # El desfase cromático queda dentro de las zonas opacas.
+        pixels = pixels.copy()
+        columns = np.arange(x, x + width)
+        for channel, offset in ((0, -shift), (2, shift)):
+            shifted = np.clip(columns + offset, 0, pose.shape[1] - 1)
+            valid = (alpha[bounds] >= 250) & (alpha[y:y + height, shifted] >= 250)
+            np.copyto(pixels[:, :, channel], pose[y:y + height, shifted, channel], where=valid)
+    if strength:
+        luma = np.array((.114, .587, .299), dtype=np.float32)
+        matrix = np.eye(3, dtype=np.float32) * (1 - strength)
+        matrix += (strength / 255) * np.outer(color, luma)
+        pixels = cv2.transform(pixels, matrix)
+    remaining = 1 - alpha[bounds].astype(np.float32) * (opacity / 255)
+    target = result[bounds]
+    background = cv2.multiply(target, cv2.merge((remaining, remaining, remaining)), dtype=cv2.CV_32F)
+    cv2.addWeighted(background, 1, pixels.astype(np.float32), opacity, 0, dst=target, dtype=cv2.CV_8U)
 
 
 def green_gradient(width: int, height: int) -> np.ndarray:
@@ -45,14 +90,19 @@ class GreenTrail:
     def _capture_if_ready(self, frame, mask, size, timestamp) -> None:
         if self.next_capture is None:
             self.next_capture = timestamp
-        if timestamp + EPSILON < self.next_capture or len(self.history) >= self.config.copies:
-            return
         step = self.config.duration / self.config.copies
-        slots = 1 + floor((timestamp + EPSILON - self.next_capture) / step)
-        self.next_capture += slots * step
-        alpha = cv2.resize(mask, size, interpolation=cv2.INTER_LINEAR)
-        if cv2.countNonZero(alpha):
-            self.history.append(Silhouette(timestamp, frame, alpha))
+        if timestamp + EPSILON >= self.next_capture and len(self.history) < self.config.copies:
+            slots = 1 + floor((timestamp + EPSILON - self.next_capture) / step)
+            self.next_capture += slots * step
+            if cv2.countNonZero(mask):
+                self.history.append(Silhouette(timestamp, [isolated_pose(frame, mask, size)]))
+            return
+        if self.history:
+            latest = self.history[-1]
+            elapsed = timestamp - latest.timestamp
+            window = min(POSE_WINDOW, step * .8)
+            if 0 < elapsed <= window and len(latest.frames) < POSE_FRAMES and cv2.countNonZero(mask):
+                latest.frames.append(isolated_pose(frame, mask, size))
 
     def render(self, frame, foreground, roi, timestamp):
         current = frame[roi.slices]
@@ -69,7 +119,6 @@ class GreenTrail:
             self.history.popleft()
 
         background = cv2.addWeighted(current, 1.0 - GREEN_AMOUNT, self.tint, GREEN_AMOUNT, 0)
-        original_small = cv2.resize(current, size, interpolation=cv2.INTER_LINEAR)
         if self.history:
             base = cv2.resize(background, size, interpolation=cv2.INTER_LINEAR)
             result = base.copy()
@@ -80,14 +129,14 @@ class GreenTrail:
                 hue = age * (len(PALETTE) - 1)
                 index = min(int(hue), len(PALETTE) - 2)
                 color = PALETTE[index] + (hue - index) * (PALETTE[index + 1] - PALETTE[index])
-                alpha = cv2.convertScaleAbs(sample.alpha, alpha=0.85 * (1.0 - age) ** 0.70)
-                blend_silhouette(result, sample.frame, alpha, color, strength, shift)
+                opacity = 0.85 * (1.0 - age) ** 0.70
+                blend_pose(result, sample.animated_pose(timestamp), color, strength, opacity, shift)
 
             # Ampliar solo la estela mantiene definidos los detalles del fondo.
             delta = cv2.subtract(result, base, dtype=cv2.CV_16S)
             delta = cv2.resize(delta, (width, height), interpolation=cv2.INTER_LINEAR)
             background = cv2.add(background, delta, dtype=cv2.CV_8U)
 
-        self._capture_if_ready(original_small, mask, size, timestamp)
+        self._capture_if_ready(current, mask, size, timestamp)
         blend_silhouette(background, current, mask, None, 0, 0)
         return background

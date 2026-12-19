@@ -100,3 +100,35 @@ def test_pipeline_keeps_outside_clear_and_releases_history_when_timer_ends(monke
     assert processor.process(frame, 10.0, None, start, perf_counter(), 1.0).region is None
     assert not processor.engine.green.history
     assert processor.controller.selection is not None
+
+
+def test_each_silhouette_plays_a_short_loop_of_real_poses():
+    trail = GreenTrail(replace(LIVE_TRAILS, copies=1))
+    region = ROI(0, 0, 240, 160)
+    background = make_frame()
+    person = SyntheticMask()
+    for timestamp, x in ((0.0, 35), (.05, 43), (.10, 51)):
+        frame = background.copy()
+        frame[42:90, x:x + 13] = (42, 116, 227)
+        trail.render(frame, person.mask(frame), region, timestamp)
+    sample = trail.history[0]
+    assert len(sample.frames) == 3
+    first = sample.animated_pose(0)
+    middle = sample.animated_pose(.375)
+    loop = sample.animated_pose(.75)
+    assert not np.array_equal(first, middle)
+    np.testing.assert_array_equal(first, loop)
+    assert len(trail.history) == 1
+    trail.render(background, person.mask(background), region, 5.0)
+    assert not trail.history
+
+
+def test_resizing_animated_pose_does_not_pull_colors_from_background():
+    from gesture_filters.effects.green import isolated_pose
+    mask = np.zeros((100, 150), dtype=np.uint8)
+    mask[31:75, 42:87] = 255
+    first = np.full((100, 150, 3), (255, 20, 30), np.uint8)
+    second = np.full_like(first, (5, 235, 255))
+    first[mask > 0] = second[mask > 0] = (90, 120, 200)
+    np.testing.assert_array_equal(isolated_pose(first, mask, (71, 49)),
+                                  isolated_pose(second, mask, (71, 49)))

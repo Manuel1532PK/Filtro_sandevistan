@@ -357,3 +357,11 @@ Las dos capturas del usuario muestran ecos desplazados de los ojos y de partes d
 - [x] Aplicar ambos controles en tiempo real dentro del cuadro fijo. Conservar el desvanecimiento al perder el rostro y la limpieza al terminar el efecto.
 - [x] Comprobar la caducidad, la alineación con desplazamiento cero y la distribución de los controles en la ventana.
 - [ ] Validar con webcam las duraciones largas, el desplazamiento máximo y la fluidez sostenida.
+
+## 19. Sandevistan — Siluetas animadas y contornos suaves
+
+- [x] Capturar hasta tres fotogramas consecutivos por silueta y reproducirlos en un ciclo continuo de ida y vuelta de 0,75 segundos, con interpolación entre poses.
+- [x] Suavizar las transiciones de confianza de la máscara, aislar los colores antes del reescalado y limitar el desfase cromático al interior opaco de la figura.
+- [x] Conservar la duración individual de cinco segundos, el límite de veinte siluetas, el cuadro fijo y el fondo verde translúcido.
+- [x] Comprobar la animación, caducidad, recorte y ausencia de contaminación del fondo durante el reescalado. Medir el rendimiento con veinte siluetas.
+- [ ] Validar en webcam el contorno de cabello, manos y ropa durante movimientos rápidos y en fondos complejos.
